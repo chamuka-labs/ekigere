@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.EkigereApp
@@ -25,7 +23,9 @@ import io.github.chamukalabs.ekigere.core.SIDES
 import io.github.chamukalabs.ekigere.core.photosIn
 import io.github.chamukalabs.ekigere.core.reviewOf
 import io.github.chamukalabs.ekigere.core.setAdvice
+import io.github.chamukalabs.ekigere.ui.CORNER
 import io.github.chamukalabs.ekigere.ui.LandColors
+import io.github.chamukalabs.ekigere.ui.Type
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -94,12 +94,12 @@ fun SetGuidePanel(app: EkigereApp, guide: SetGuide, modifier: Modifier = Modifie
     val state by app.store.state.collectAsStateWithLifecycle()
     val review = state.reviewOf(guide.setId)
     Column(
-        modifier.background(LandColors.INK, RoundedCornerShape(12.dp)).padding(16.dp),
+        modifier.background(LandColors.INK, CORNER).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(state.photoSets[guide.setId]?.subject.orEmpty(), color = LandColors.PAPER, fontSize = BODY)
-        Text(setAdvice(guide.share), color = LandColors.PAPER, fontSize = TITLE, fontWeight = FontWeight.Bold)
-        Text("Photos: ${review.photos}. Directions: ${review.sides} of $SIDES. Weak joins: ${review.weakLinks}.", color = LandColors.PAPER, fontSize = BODY)
+        Text(state.photoSets[guide.setId]?.subject.orEmpty(), style = Type.BODY.copy(color = LandColors.PAPER))
+        Text(setAdvice(guide.share), style = Type.TITLE.copy(color = LandColors.PAPER))
+        Text("${review.photos} photos, ${review.sides} of $SIDES directions, ${review.weakLinks} weak joins", style = Type.BODY.copy(color = LandColors.PAPER))
     }
 }
 

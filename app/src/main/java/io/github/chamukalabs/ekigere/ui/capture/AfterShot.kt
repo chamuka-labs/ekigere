@@ -6,16 +6,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,14 +19,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.EkigereApp
 import io.github.chamukalabs.ekigere.core.Event
 import io.github.chamukalabs.ekigere.core.LandTag
 import io.github.chamukalabs.ekigere.core.Observation
+import io.github.chamukalabs.ekigere.ui.CORNER
 import io.github.chamukalabs.ekigere.ui.LandColors
+import io.github.chamukalabs.ekigere.ui.Pill
+import io.github.chamukalabs.ekigere.ui.Space
+import io.github.chamukalabs.ekigere.ui.Type
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -48,7 +46,7 @@ fun AfterShot(app: EkigereApp, taker: PhotoTaker, modifier: Modifier = Modifier)
     val observation = lastId?.let { state.observations[it] }
     if (observation == null && pending == 0) return
     Row(
-        modifier.background(LandColors.INK.copy(alpha = OVERLAY_ALPHA), RoundedCornerShape(12.dp)).padding(12.dp),
+        modifier.background(LandColors.INK.copy(alpha = OVERLAY_ALPHA), CORNER).padding(Space.M),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -58,7 +56,7 @@ fun AfterShot(app: EkigereApp, taker: PhotoTaker, modifier: Modifier = Modifier)
                 if (pending > 0) add("Saving $pending")
                 if (observation != null && observation.position == null) add("Last photo saved without a position.")
             }
-            if (status.isNotEmpty()) Text(status.joinToString(" "), color = LandColors.PAPER, fontSize = BODY)
+            if (status.isNotEmpty()) Text(status.joinToString(" "), style = Type.BODY.copy(color = LandColors.PAPER))
             observation?.let { Row(Modifier.horizontalScroll(rememberScrollState())) { TagChips(app, it, wrap = false) } }
         }
     }
@@ -76,28 +74,17 @@ private fun Thumbnail(app: EkigereApp, observation: Observation) {
 }
 
 /** One chip per tag. A tap stores the observation's note with the changed tag set. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TagChips(app: EkigereApp, observation: Observation, wrap: Boolean = true) {
     val chips = @Composable {
         LandTag.entries.forEach { tag ->
             val on = tag in observation.tags
-            FilterChip(
-                selected = on,
-                onClick = {
-                    val tags = if (on) observation.tags - tag else observation.tags + tag
-                    app.store.record(Event.Annotated(observation.id, observation.note, tags))
-                },
-                label = { Text(tag.label, fontSize = BODY, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) },
-                modifier = Modifier.height(TOUCH).padding(end = 8.dp),
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = LandColors.PAPER,
-                    labelColor = LandColors.INK,
-                    selectedContainerColor = LandColors.BRAND_BLUE,
-                    selectedLabelColor = LandColors.INK,
-                ),
-            )
+            Pill(tag.label, on) {
+                val tags = if (on) observation.tags - tag else observation.tags + tag
+                app.store.record(Event.Annotated(observation.id, observation.note, tags))
+            }
         }
     }
-    if (wrap) FlowRow { chips() } else Row { chips() }
+    val gap = Arrangement.spacedBy(Space.S)
+    if (wrap) FlowRow(horizontalArrangement = gap, verticalArrangement = gap) { chips() } else Row(horizontalArrangement = gap) { chips() }
 }

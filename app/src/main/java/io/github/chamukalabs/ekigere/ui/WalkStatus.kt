@@ -1,10 +1,11 @@
 package io.github.chamukalabs.ekigere.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +14,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.EkigereApp
@@ -45,36 +45,41 @@ fun WalkStatus(app: EkigereApp, modifier: Modifier = Modifier) {
         }
     }
     val walked = remember(track.size / DISTANCE_EVERY_POINTS, state.openWalk?.id) { distanceM(track) }
+    // Reading the clock here makes the age count up even when no new fix arrives.
+    val gps = now.let { gpsText(fix, satellites, app.locator.gpsEnabled()) }
     Column(
-        modifier.background(LandColors.PAPER, RoundedCornerShape(12.dp)).padding(horizontal = 20.dp, vertical = 14.dp),
+        modifier.widthIn(max = MAX_WIDTH).background(LandColors.PAPER, CORNER).padding(horizontal = Space.L, vertical = Space.M),
+        verticalArrangement = Arrangement.spacedBy(Space.S),
     ) {
-        failure?.let { Text(it, color = LandColors.AVOID, style = MaterialTheme.typography.headlineSmall) }
-        // Reading the clock here makes the age count up even when no new fix arrives.
-        Text(
-            now.let { gpsText(fix, satellites, app.locator.gpsEnabled()) },
-            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-        )
+        failure?.let { Text(it, style = Type.SECTION.copy(color = LandColors.AVOID)) }
         state.openWalk?.let {
-            Text(
-                "Walking for ${duration(now - it.startedMs)}, about ${distance(walked)}, ${track.size} points saved",
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.XL)) {
+                Fact(duration(now - it.startedMs), "walking")
+                Fact(distance(walked), "walked, about")
+                Fact("${track.size}", "points saved")
+            }
+        }
+        Column {
+            Text(gps.first, style = Type.SECTION)
+            Text(gps.second, style = Type.DETAIL)
         }
     }
 }
 
+private val MAX_WIDTH = 460.dp
 private const val DISTANCE_EVERY_POINTS = 10
 
 private fun distanceM(track: List<TrackPoint>) =
     Geo.lengthM(Geo.simplify(track.filter { it.position.accuracyM <= DISTANCE_ACCURACY_M }.map { it.position.point }, 3.0))
 
-private fun gpsText(fix: Fix?, satellites: Satellites, enabled: Boolean): String {
-    if (!enabled) return "Location is switched off. Turn it on in Settings."
-    val seen = "${satellites.used} of ${satellites.visible} satellites"
-    if (fix == null) return "Looking for GPS, $seen. Stand in the open."
+/** How good the position is now, and what stands behind that. */
+private fun gpsText(fix: Fix?, satellites: Satellites, enabled: Boolean): Pair<String, String> {
+    if (!enabled) return "Location is off" to "Turn it on in the device settings."
+    val seen = "${satellites.used} of ${satellites.visible} satellites used"
+    if (fix == null) return "Looking for GPS" to "Stand in the open. $seen."
     val ageMs = fix.ageMs()
-    if (ageMs > FRESH_FIX_MS) return "GPS lost ${duration(ageMs)} ago, $seen"
-    return String.format(Locale.US, "GPS within %.0f m, %s", fix.location.accuracy, seen)
+    if (ageMs > FRESH_FIX_MS) return "GPS lost ${duration(ageMs)} ago" to seen
+    return String.format(Locale.US, "GPS within %.0f m", fix.location.accuracy) to seen
 }
 
 private fun duration(ms: Long): String {

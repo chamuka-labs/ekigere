@@ -1,12 +1,8 @@
 package io.github.chamukalabs.ekigere
 
 import android.Manifest
-import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,9 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import io.github.chamukalabs.ekigere.ui.LandTheme
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +26,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.chamukalabs.ekigere.record.RecordingService
 import io.github.chamukalabs.ekigere.ui.HomeScreen
+import io.github.chamukalabs.ekigere.ui.LandTheme
+import io.github.chamukalabs.ekigere.ui.MainButton
+import io.github.chamukalabs.ekigere.ui.PlainButton
+import io.github.chamukalabs.ekigere.ui.Space
+import io.github.chamukalabs.ekigere.ui.Type
 import io.github.chamukalabs.ekigere.ui.capture.CameraKeys
+import io.github.chamukalabs.ekigere.ui.openAppSettings
 
 private val PERMISSIONS = arrayOf(
     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -38,6 +40,8 @@ private val PERMISSIONS = arrayOf(
     Manifest.permission.CAMERA,
     Manifest.permission.RECORD_AUDIO,
 )
+
+private val TEXT_WIDTH = 560.dp
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as EkigereApp
@@ -86,15 +90,15 @@ private fun PermissionScreen(onAnswer: () -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onAnswer() }
     Column(
         Modifier.fillMaxSize().padding(48.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(Space.L, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Ekigere needs your location to record a walk, and the camera and microphone for photos and voice notes.")
-        Text("Choose precise location. Then set location to \"Allow all the time\", so a walk goes on if Android restarts the app.")
-        Button(onClick = { ask.launch(PERMISSIONS) }) { Text("Allow") }
-        Button(onClick = { context.startActivity(settings(context)) }) { Text("Open settings") }
+        Column(Modifier.widthIn(max = TEXT_WIDTH), verticalArrangement = Arrangement.spacedBy(Space.L)) {
+            Text("Ekigere", style = Type.TITLE)
+            Text("Walk a place and keep what you find: the track, photos, voice notes and outlines. Everything stays on this device.", style = Type.BODY)
+            Text("It needs your location to record a walk, and the camera and microphone for photos and notes. Choose precise location. Then set location to \"Allow all the time\", so a walk goes on if Android restarts the app.", style = Type.BODY)
+            MainButton("Allow", { ask.launch(PERMISSIONS) }, Modifier.fillMaxWidth())
+            PlainButton("Open settings", { openAppSettings(context) }, Modifier.fillMaxWidth())
+        }
     }
 }
-
-private fun settings(context: Context) =
-    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))

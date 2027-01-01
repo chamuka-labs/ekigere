@@ -11,9 +11,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,17 +28,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.record.VoiceRecorder
+import io.github.chamukalabs.ekigere.ui.CORNER
+import io.github.chamukalabs.ekigere.ui.Icons
+import io.github.chamukalabs.ekigere.ui.LandColors
+import io.github.chamukalabs.ekigere.ui.Space
+import io.github.chamukalabs.ekigere.ui.Type
 
 /** Shorter than this, a press latches the recording on instead of holding it. */
 const val LATCH_TAP_MS = 400L
-private val BUTTON_HEIGHT = 128.dp
-private val BUTTON_MAX_WIDTH = 520.dp
-private val LEVEL_HEIGHT = 12.dp
-private val CORNER = 24.dp
+private val BUTTON_HEIGHT = 112.dp
+private val LEVEL_HEIGHT = 8.dp
+private val MIC = 30.dp
 
 /** Hold to talk, release to stop. A quick tap keeps it on until the next tap. */
 @Composable
@@ -62,20 +64,20 @@ fun VoiceButton(recorder: VoiceRecorder, modifier: Modifier = Modifier) {
     }
     DisposableEffect(recorder) { onDispose { recorder.stop() } }
 
-    val colors = MaterialTheme.colorScheme
-    val label = when {
-        latched -> "Recording ${clock(elapsed)}. Tap to stop."
-        recording -> "Recording ${clock(elapsed)}. Release to stop."
-        else -> "Hold to talk. Tap to keep it on."
+    val (title, hint) = when {
+        latched -> clock(elapsed) to "Tap to stop"
+        recording -> clock(elapsed) to "Release to stop"
+        else -> "Hold to talk" to "Tap to keep it on"
     }
-    Column(modifier.widthIn(max = BUTTON_MAX_WIDTH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val ink = if (recording) LandColors.PAPER else LandColors.INK
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.S)) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(BUTTON_HEIGHT)
-                .background(if (recording) colors.onSurface else colors.surface, RoundedCornerShape(CORNER))
-                .border(4.dp, colors.onSurface, RoundedCornerShape(CORNER))
-                .semantics { contentDescription = label }
+                .background(if (recording) LandColors.INK else LandColors.PAPER, CORNER)
+                .border(3.dp, LandColors.INK, CORNER)
+                .semantics { contentDescription = if (recording) "Recording $title. $hint." else "$title. $hint." }
                 .pointerInput(recorder) {
                     awaitEachGesture {
                         awaitFirstDown().consume()
@@ -94,16 +96,15 @@ fun VoiceButton(recorder: VoiceRecorder, modifier: Modifier = Modifier) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                label,
-                fontSize = TITLE,
-                fontWeight = FontWeight.Bold,
-                color = if (recording) colors.surface else colors.onSurface,
-                modifier = Modifier.padding(16.dp),
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.MIC, null, Modifier.size(MIC), tint = ink)
+                Text(title, style = Type.STRONG.copy(color = ink))
+                Text(hint, style = Type.SMALL.copy(color = ink))
+            }
+            // Inside the button, so nothing below it moves when a note starts.
+            if (recording) LevelBar(level, Modifier.align(Alignment.BottomCenter))
         }
-        LevelBar(if (recording) level else 0f)
-        failure?.let { Text(it, fontSize = BODY, fontWeight = FontWeight.Bold, color = colors.onSurface) }
+        failure?.let { Text(it, style = Type.STRONG) }
     }
 }
 
@@ -116,9 +117,8 @@ private suspend fun AwaitPointerEventScope.holdUntilUp() {
 }
 
 @Composable
-private fun LevelBar(level: Float) {
-    val colors = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth().height(LEVEL_HEIGHT).background(colors.surfaceVariant)) {
-        Box(Modifier.fillMaxWidth(level).fillMaxHeight().background(colors.onSurface))
+private fun LevelBar(level: Float, modifier: Modifier) {
+    Box(modifier.padding(horizontal = Space.L, vertical = Space.S).fillMaxWidth().height(LEVEL_HEIGHT)) {
+        Box(Modifier.fillMaxWidth(level.coerceIn(0f, 1f)).fillMaxHeight().background(LandColors.BRAND_GREEN, CORNER))
     }
 }

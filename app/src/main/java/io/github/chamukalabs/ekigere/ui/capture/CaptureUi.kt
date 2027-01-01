@@ -6,31 +6,14 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.os.VibrationEffect
 import android.os.Vibrator
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.exifinterface.media.ExifInterface
 import io.github.chamukalabs.ekigere.core.Position
 import io.github.chamukalabs.ekigere.core.Zone
-import io.github.chamukalabs.ekigere.ui.LandColors
 import java.io.File
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
-val TOUCH = 72.dp
-val BIG_TOUCH = 112.dp
-val BODY = 20.sp
-val TITLE = 26.sp
 private const val VIBRATE_MS = 40L
 private const val MS_PER_SECOND = 1000L
 private const val SECONDS_PER_MINUTE = 60L
@@ -68,33 +51,4 @@ fun decodeUpright(file: File, maxSide: Int): Bitmap? {
     val turned = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
     if (turned !== bitmap) bitmap.recycle()
     return turned
-}
-
-@Composable
-fun BigButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    container: Color? = null,
-) {
-    val colors = if (container == null) {
-        ButtonDefaults.buttonColors()
-    } else {
-        ButtonDefaults.buttonColors(containerColor = container, contentColor = if (container == LandColors.INK) LandColors.PAPER else LandColors.INK)
-    }
-    Button(onClick, modifier.defaultMinSize(minHeight = TOUCH), enabled = enabled, colors = colors) {
-        Text(text, fontSize = BODY, fontWeight = FontWeight.Bold)
-    }
-}
-
-/** One of a few choices; the chosen one is filled. */
-@Composable
-fun Choice(text: String, chosen: Boolean, onClick: () -> Unit) {
-    if (chosen) BigButton(text, onClick, container = LandColors.BRAND_BLUE) else QuietButton(text, onClick)
-}
-
-@Composable
-fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedButton(onClick, modifier.height(TOUCH)) { Text(text, fontSize = BODY) }
 }

@@ -6,25 +6,27 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -32,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.EkigereApp
@@ -40,12 +43,10 @@ import io.github.chamukalabs.ekigere.core.TrackPoint
 import io.github.chamukalabs.ekigere.core.WalkLoop
 import io.github.chamukalabs.ekigere.data.Store
 import io.github.chamukalabs.ekigere.record.RecordingService
-import io.github.chamukalabs.ekigere.ui.capture.BigButton
 import io.github.chamukalabs.ekigere.ui.capture.CameraKeys
 import io.github.chamukalabs.ekigere.ui.capture.CameraScreen
 import io.github.chamukalabs.ekigere.ui.capture.MarkerPicker
 import io.github.chamukalabs.ekigere.ui.capture.ObservationSheet
-import io.github.chamukalabs.ekigere.ui.capture.QuietButton
 import io.github.chamukalabs.ekigere.ui.capture.VoiceButton
 import io.github.chamukalabs.ekigere.ui.map.AreaSheet
 import io.github.chamukalabs.ekigere.ui.map.AreaTools
@@ -56,17 +57,15 @@ import io.github.chamukalabs.ekigere.ui.review.ReviewScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val RAIL_WIDTH = 220.dp
-private val PANEL_WIDTH = 720.dp
+private val RAIL_WIDTH = 208.dp
+private val SHEET_WIDTH = 440.dp
 
-/** Narrow enough to leave the middle of the map, where you are, in view while an outline is walked. */
-private val OUTLINE_PANEL_WIDTH = 400.dp
-private val GAP = 16.dp
+/** From this width the map keeps enough room beside an open panel. Below it, the panel covers the lower part of the map. */
+private val WIDE = 1000.dp
+private const val LOW_SHEET_SHARE = 0.6f
+private val PHOTO_HEIGHT = 96.dp
 
-/** Tight, so every button fits the tablet held sideways without scrolling. */
-private val RAIL_GAP = 8.dp
-
-/** What is open beside or over the map. */
+/** What is open beside the map. */
 private sealed interface Panel {
     data object None : Panel
     data object Marker : Panel
@@ -76,6 +75,7 @@ private sealed interface Panel {
     data class Area(val id: String) : Panel
     data class Observation(val id: String) : Panel
     data object Export : Panel
+    data object Settings : Panel
 }
 
 private enum class FullScreen { MAP, CAMERA, REVIEW }
@@ -87,7 +87,8 @@ fun HomeScreen(app: EkigereApp, keys: CameraKeys) {
     var cameraSet by remember { mutableStateOf<String?>(null) }
     // Over the outline, not in place of it: a gate is marked while the fence line is walked.
     var markerOverOutline by remember { mutableStateOf(false) }
-    val open: (Panel) -> Unit = { if (it == Panel.Marker && panel is Panel.Outline) markerOverOutline = true else panel = it }
+    // Opening anything else would quietly stop the outline that is being walked.
+    val open: (Panel) -> Unit = { if (panel !is Panel.Outline) panel = it else if (it == Panel.Marker) markerOverOutline = true }
     val controller = rememberMapController(app)
     controller.onTapObservation = { if (panel !is Panel.Outline) panel = Panel.Observation(it) }
     controller.onTapArea = { if (panel !is Panel.Outline) panel = Panel.Area(it) }
@@ -97,19 +98,34 @@ fun HomeScreen(app: EkigereApp, keys: CameraKeys) {
         app.compass.acquire(app)
         onDispose { app.compass.release(app) }
     }
-    BackHandler(screen != FullScreen.MAP || (panel != Panel.None && panel !is Panel.Outline)) {
-        if (screen != FullScreen.MAP) screen = FullScreen.MAP else panel = Panel.None
-    }
+    BackHandler(panel != Panel.None) { panel = Panel.None }
 
     Box(Modifier.fillMaxSize().background(LandColors.PAPER)) {
-        Row(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                LandMap(app, controller, Modifier.fillMaxSize()) { WalkStatus(app, Modifier.widthIn(max = 560.dp)) }
-                OpenPanel(app, controller, panel, { cameraSet = it; screen = FullScreen.CAMERA }) { panel = it }
-                if (markerOverOutline) OpenPanel(app, controller, Panel.Marker, {}) { markerOverOutline = false }
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val beside = maxWidth >= WIDE
+            val fullHeight = maxHeight
+            val sheetWidth = if (beside) SHEET_WIDTH else maxWidth - RAIL_WIDTH
+            val taken = if (beside && panel != Panel.None) SHEET_WIDTH else 0.dp
+            LandMap(app, controller, Modifier.fillMaxSize().padding(end = RAIL_WIDTH + taken)) { WalkStatus(app) }
+            // One place for the panel in both layouts, so turning the tablet never closes a half made outline.
+            if (panel != Panel.None) {
+                val height = if (beside) Modifier.fillMaxHeight() else Modifier.fillMaxHeight(LOW_SHEET_SHARE)
+                Surface(Modifier.align(Alignment.BottomEnd).padding(end = RAIL_WIDTH).width(sheetWidth).then(height), color = LandColors.PAPER) {
+                    OpenPanel(app, controller, panel, { cameraSet = it; screen = FullScreen.CAMERA }) { panel = it }
+                    if (markerOverOutline) {
+                        BackHandler { markerOverOutline = false }
+                        Surface(Modifier.fillMaxSize(), color = LandColors.PAPER) { MarkerPicker(app) { markerOverOutline = false } }
+                    }
+                    VerticalDivider(color = LandColors.LINE)
+                }
             }
-            Rail(app, onCamera = { cameraSet = null; screen = FullScreen.CAMERA }, onReview = { screen = FullScreen.REVIEW }, open)
+            Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
+                VerticalDivider(color = LandColors.LINE)
+                Rail(app, panel, fullHeight, { cameraSet = null; screen = FullScreen.CAMERA }, { screen = FullScreen.REVIEW }, open)
+            }
         }
+        // Registered after the panels, so back closes what is on top first.
+        if (screen != FullScreen.MAP) BackHandler { screen = FullScreen.MAP }
         when (screen) {
             FullScreen.MAP -> Unit
             FullScreen.CAMERA -> CameraScreen(app, app.compass, { screen = FullScreen.MAP }, keys, cameraSet)
@@ -121,24 +137,34 @@ fun HomeScreen(app: EkigereApp, keys: CameraKeys) {
     }
 }
 
+/** What records is at the top, the walk in the middle, and what looks back at the bottom. Nothing moves when a walk starts. */
 @Composable
-private fun Rail(app: EkigereApp, onCamera: () -> Unit, onReview: () -> Unit, open: (Panel) -> Unit) {
+private fun Rail(app: EkigereApp, panel: Panel, height: Dp, onCamera: () -> Unit, onReview: () -> Unit, open: (Panel) -> Unit) {
     val state by app.store.state.collectAsStateWithLifecycle()
-    Column(
-        Modifier.width(RAIL_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState()).padding(GAP),
-        verticalArrangement = Arrangement.spacedBy(RAIL_GAP),
-    ) {
-        val wide = Modifier.fillMaxWidth()
-        BigButton("Photo", onCamera, wide.heightIn(min = 104.dp))
-        VoiceButton(app.voice, wide)
-        BigButton("Marker", { open(Panel.Marker) }, wide.heightIn(min = 76.dp))
-        BigButton("Areas", { open(Panel.Places) }, wide.heightIn(min = 76.dp))
-        if (state.openWalk == null) {
-            BigButton("Start walk", { RecordingService.startWalk(app) }, wide.heightIn(min = 76.dp), container = LandColors.BRAND_GREEN)
-            QuietButton("Review", onReview, wide)
-            QuietButton("Export", { open(Panel.Export) }, wide)
-        } else {
-            EndWalkButton(app, wide) { open(Panel.Area(it)) }
+    val walking = state.openWalk != null
+    val outlining = panel is Panel.Outline
+    Box(Modifier.width(RAIL_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState())) {
+        Column(Modifier.heightIn(min = height).padding(Space.M), verticalArrangement = Arrangement.SpaceBetween) {
+            val wide = Modifier.fillMaxWidth()
+            Column(verticalArrangement = Arrangement.spacedBy(Space.S)) {
+                MainButton("Photo", onCamera, wide.heightIn(min = PHOTO_HEIGHT), Icons.CAMERA)
+                VoiceButton(app.voice, wide)
+                PlainButton("Marker", { open(Panel.Marker) }, wide, Icons.PIN)
+                Spacer(Modifier.height(Space.S))
+                if (walking) EndWalkButton(app, wide) { open(Panel.Area(it)) }
+                else MainButton("Start walk", { RecordingService.startWalk(app) }, wide, Icons.START, container = LandColors.BRAND_GREEN)
+            }
+            Column(Modifier.padding(top = Space.M), verticalArrangement = Arrangement.spacedBy(Space.S)) {
+                HorizontalDivider(color = LandColors.LINE)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+                    Tile("Areas", Icons.AREA, { open(Panel.Places) }, Modifier.weight(1f), on = panel is Panel.Places || panel is Panel.Area || panel is Panel.Outline)
+                    Tile("Review", Icons.CHECK, onReview, Modifier.weight(1f), enabled = !walking && !outlining)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+                    Tile("Export", Icons.EXPORT, { open(Panel.Export) }, Modifier.weight(1f), on = panel == Panel.Export, enabled = !walking && !outlining)
+                    Tile("Settings", Icons.SETTINGS, { open(Panel.Settings) }, Modifier.weight(1f), on = panel == Panel.Settings, enabled = !outlining)
+                }
+            }
         }
     }
 }
@@ -146,7 +172,7 @@ private fun Rail(app: EkigereApp, onCamera: () -> Unit, onReview: () -> Unit, op
 @Composable
 private fun EndWalkButton(app: EkigereApp, modifier: Modifier, onArea: (String) -> Unit) {
     var asking by remember { mutableStateOf(false) }
-    QuietButton("End walk", { asking = true }, modifier)
+    PlainButton("End walk", { asking = true }, modifier, Icons.STOP)
     if (!asking) return
     val end = {
         app.voice.stop()
@@ -157,13 +183,16 @@ private fun EndWalkButton(app: EkigereApp, modifier: Modifier, onArea: (String) 
     val isLoop by produceState(false) { value = withContext(Dispatchers.Default) { WalkLoop.isLoop(track) } }
     AlertDialog(
         onDismissRequest = { asking = false },
-        title = { Text("End this walk?") },
-        text = { Text(if (isLoop) "Everything is already saved. This walk came back to its start, so it can also become an area." else "Everything recorded so far is already saved.") },
+        shape = CORNER,
+        title = { Text("End this walk?", style = Type.TITLE) },
+        text = { Text(if (isLoop) "Everything is saved. You came back to where you started, so this walk can also become an area." else "Everything recorded so far is saved.", style = Type.BODY) },
         confirmButton = {
-            BigButton("End walk", end)
-            if (isLoop) BigButton("End and save as an area", { saveLoop(app, track)?.let(onArea); end() }, container = LandColors.BRAND_GREEN)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.S)) {
+                if (isLoop) MainButton("End and save as an area", { saveLoop(app, track)?.let(onArea); end() }, Modifier.fillMaxWidth(), Icons.AREA, container = LandColors.BRAND_GREEN)
+                MainButton("End walk", end, Modifier.fillMaxWidth(), Icons.STOP)
+                PlainButton("Keep walking", { asking = false }, Modifier.fillMaxWidth())
+            }
         },
-        dismissButton = { QuietButton("Keep walking", { asking = false }) },
     )
 }
 
@@ -174,25 +203,19 @@ private fun saveLoop(app: EkigereApp, track: List<TrackPoint>): String? {
 }
 
 @Composable
-private fun BoxScope.OpenPanel(app: EkigereApp, controller: MapController, panel: Panel, onSetPhotos: (String) -> Unit, show: (Panel) -> Unit) {
-    if (panel == Panel.None) return
+private fun OpenPanel(app: EkigereApp, controller: MapController, panel: Panel, onSetPhotos: (String) -> Unit, show: (Panel) -> Unit) {
     val close = { show(Panel.None) }
-    Box(
-        Modifier.align(Alignment.BottomStart).padding(GAP).widthIn(max = if (panel is Panel.Outline) OUTLINE_PANEL_WIDTH else PANEL_WIDTH)
-            .background(LandColors.PAPER, RoundedCornerShape(12.dp)).padding(GAP),
-    ) {
-        when (panel) {
-            Panel.None -> Unit
-            Panel.Marker -> MarkerPicker(app, close)
-            Panel.Places -> PlacesPanel(app, { show(Panel.Outline(null)) }, { show(Panel.Area(it)) }, { show(Panel.PhotoSet(it)) }, close)
-            is Panel.PhotoSet -> SetPanel(app, panel.id, { onSetPhotos(panel.id) }, close)
-            is Panel.Outline -> AreaTools(app, controller, redrawAreaId = panel.redrawId, onDone = { id ->
-                show(id?.let(Panel::Area) ?: Panel.None)
-            })
-            is Panel.Area -> AreaSheet(app, panel.id, { show(Panel.Outline(panel.id)) }, { show(Panel.PhotoSet(it)) }, close, controller)
-            is Panel.Observation -> ObservationSheet(app, panel.id, close)
-            Panel.Export -> ExportPanel(app, close)
-        }
+    val places = { show(Panel.Places) }
+    when (panel) {
+        Panel.None -> Unit
+        Panel.Marker -> MarkerPicker(app, close)
+        Panel.Places -> PlacesPanel(app, { show(Panel.Outline(null)) }, { show(Panel.Area(it)) }, { show(Panel.PhotoSet(it)) }, close)
+        is Panel.PhotoSet -> SetPanel(app, panel.id, { onSetPhotos(panel.id) }, places, close)
+        is Panel.Outline -> AreaTools(app, controller, redrawAreaId = panel.redrawId, onDone = { id -> show(id?.let(Panel::Area) ?: Panel.None) })
+        is Panel.Area -> AreaSheet(app, panel.id, { show(Panel.Outline(panel.id)) }, { show(Panel.PhotoSet(it)) }, places, close, controller)
+        is Panel.Observation -> ObservationSheet(app, panel.id, close)
+        Panel.Export -> ExportPanel(app, close)
+        Panel.Settings -> SettingsPanel(app, close)
     }
 }
 
