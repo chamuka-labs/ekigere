@@ -22,6 +22,7 @@ class ExporterTest {
             nowMs = T0,
             track = { _ -> listOf(fix(0, 0.5, 0.7), fix(5, 0.5001, 0.7)) },
             openMedia = { name -> media[name]?.let { ByteArrayInputStream(it) } },
+            sourceKey = "test",
         )
     }
 
@@ -43,6 +44,7 @@ class ExporterTest {
         assertTrue(sink.published)
         val expected = listOf(
             "walks.gpx", "land.geojson", "area-versions.geojson", "land.kml", "observations.csv", "track.csv",
+            "measurements.csv", "photo-sets.csv", "ekifo.ndjson",
             "events.jsonl", "media/p1.jpg", "media/manifest.csv", "README.txt",
         )
         assertEquals(expected.sorted(), sink.files.keys.sorted())
@@ -79,7 +81,7 @@ class ExporterTest {
         val sink = MemorySink()
         val result = runExport(data(), sink, "f") { _, _ -> }
         assertTrue(result is ExportResult.Done)
-        assertEquals(9, sink.files.size)
+        assertEquals(12, sink.files.size)
         xml(sink.text("walks.gpx"))
         xml(sink.text("land.kml"))
         assertEquals(0, sink.text("events.jsonl").length)

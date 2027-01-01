@@ -5,17 +5,19 @@ import android.util.Log
 import io.github.chamukalabs.ekigere.core.Event
 import io.github.chamukalabs.ekigere.core.ObservationKind
 import io.github.chamukalabs.ekigere.core.TrackPoint
+import io.github.chamukalabs.ekigere.data.Settings
 import io.github.chamukalabs.ekigere.data.Store
 import io.github.chamukalabs.ekigere.record.Compass
 import io.github.chamukalabs.ekigere.record.Locator
 import io.github.chamukalabs.ekigere.record.VoiceRecorder
 import io.github.chamukalabs.ekigere.ui.ExportJob
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import kotlin.concurrent.thread
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 class EkigereApp : Application() {
+    val settings by lazy { Settings(this) }
     val store by lazy { Store(this) }
     val locator by lazy { Locator(this) }
     val compass by lazy { Compass(this) }
@@ -44,6 +46,8 @@ class EkigereApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Before anything shows or writes a time.
+        settings
         store.state.value.openWalk?.let { _liveTrack.value = store.track(it.id) }
         val startedAt = System.currentTimeMillis()
         thread(name = "media-repair") {

@@ -4,10 +4,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
 object LandColors {
-    val INK = Color(0xFF111111)
+    val INK = Color(0xFF000000)
     val PAPER = Color(0xFFFFFFFF)
-    val MUTED = Color(0xFF5C5C5C)
-    val LINE = Color(0xFFD0D0D0)
+    val MUTED = Color(0xFF555555)
+    val LINE = Color(0xFFD0D2D3)
+
+    /** Chamuka brand fills. Always under black: neither can be read as text on white. */
+    val BRAND_GREEN = Color(0xFF22FF37)
+    val BRAND_BLUE = Color(0xFF00ADEE)
 
     /** The map ground when there is no image. */
     val GROUND = Color(0xFFE6E6E6)

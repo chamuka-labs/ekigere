@@ -45,7 +45,7 @@ internal fun MapControls(controller: MapController, status: @Composable () -> Un
 internal fun MapButton(text: String, filled: Boolean = false, onClick: () -> Unit) {
     val modifier = Modifier.heightIn(min = TOUCH_MIN).widthIn(min = CONTROL_WIDTH)
     if (filled) {
-        Button(onClick, modifier, colors = ButtonDefaults.buttonColors(containerColor = LandColors.INK, contentColor = LandColors.PAPER)) {
+        Button(onClick, modifier, colors = ButtonDefaults.buttonColors(containerColor = LandColors.BRAND_BLUE, contentColor = LandColors.INK)) {
             Text(text, fontSize = TEXT_SIZE)
         }
     } else {

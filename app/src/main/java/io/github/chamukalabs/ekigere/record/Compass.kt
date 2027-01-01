@@ -7,12 +7,13 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import io.github.chamukalabs.ekigere.EkigereApp
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import io.github.chamukalabs.ekigere.core.HeadingQuality
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 enum class CompassAccuracy { GOOD, LOW, UNRELIABLE }
 
@@ -58,8 +59,8 @@ object Heading {
     }
 }
 
-private const val SAMPLING_RATE = SensorManager.SENSOR_DELAY_UI
-private const val SMOOTHING = 0.25
+private const val SAMPLING_RATE = SensorManager.SENSOR_DELAY_GAME
+private const val NS_PER_MS = 1_000_000L
 private const val DECLINATION_REFRESH_DEG = 0.1
 private const val LOW_ACCURACY_RAD = 0.35f
 
@@ -69,7 +70,7 @@ class Compass(context: Context) {
     private val manager = context.getSystemService(SensorManager::class.java)
     private val sensor: Sensor? = manager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
     private val holders = mutableSetOf<Any>()
-    private var smoothed: Double? = null
+    private val filter = HeadingFilter()
     private var declination: Double = 0.0
     private var declinationAt: Pair<Double, Double>? = null
     private var status = CompassAccuracy.UNRELIABLE
@@ -80,6 +81,11 @@ class Compass(context: Context) {
 
     /** LOW or UNRELIABLE means: ask the user to move the tablet in a figure of eight. */
     val accuracy: StateFlow<CompassAccuracy> = _accuracy
+
+    private val _quality = MutableStateFlow(HeadingQuality.UNSURE)
+
+    /** Kept with each photo: whether its direction can be believed. */
+    val quality: StateFlow<HeadingQuality> = _quality
 
     /** False when declination is unknown because there has been no fix yet; the bearing is then magnetic. */
     val isTrueNorth get() = declinationAt != null
@@ -94,8 +100,9 @@ class Compass(context: Context) {
     fun release(holder: Any) {
         if (!holders.remove(holder) || holders.isNotEmpty()) return
         manager?.unregisterListener(listener)
-        smoothed = null
+        filter.reset()
         _heading.value = null
+        _quality.value = HeadingQuality.UNSURE
     }
 
     private fun refreshDeclination() {
@@ -109,28 +116,31 @@ class Compass(context: Context) {
         declinationAt = location.latitude to location.longitude
     }
 
-    private fun onRotation(values: FloatArray) {
+    private fun onRotation(timeMs: Long, values: FloatArray) {
         refreshDeclination()
         // values[4] is the estimated heading accuracy in radians, or -1 when the sensor does not give one.
         val vague = values.size > 4 && values[4] > LOW_ACCURACY_RAD
         _accuracy.value = if (vague && status == CompassAccuracy.GOOD) CompassAccuracy.LOW else status
         val magnetic = Heading.cameraHeadingDeg(values)
         if (magnetic == null) {
-            smoothed = null
+            filter.reset()
             _heading.value = null
+            _quality.value = HeadingQuality.UNSURE
             return
         }
-        val bearing = Heading.trueHeadingDeg(magnetic, declination)
-        val previous = smoothed
-        val next = if (previous == null) bearing else Heading.normalize(previous + SMOOTHING * Heading.difference(bearing, previous))
-        smoothed = next
-        _heading.value = next.toFloat()
+        filter.add(timeMs, Heading.trueHeadingDeg(magnetic, declination))
+        _heading.value = filter.bearing?.toFloat()
+        _quality.value = when {
+            _accuracy.value != CompassAccuracy.GOOD -> HeadingQuality.UNSURE
+            filter.settling() -> HeadingQuality.TURNING
+            else -> HeadingQuality.STEADY
+        }
     }
 
     private val listener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             status = accuracyOf(event.accuracy)
-            onRotation(event.values)
+            onRotation(event.timestamp / NS_PER_MS, event.values)
         }
 
         override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {

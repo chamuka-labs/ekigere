@@ -93,8 +93,8 @@ fun TagChips(app: EkigereApp, observation: Observation, wrap: Boolean = true) {
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = LandColors.PAPER,
                     labelColor = LandColors.INK,
-                    selectedContainerColor = LandColors.INK,
-                    selectedLabelColor = LandColors.PAPER,
+                    selectedContainerColor = LandColors.BRAND_BLUE,
+                    selectedLabelColor = LandColors.INK,
                 ),
             )
         }

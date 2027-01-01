@@ -83,6 +83,31 @@ enum class Verdict {
  * One thing that happened, stored once and never changed. A correction is another event.
  * The current state is [LandState], folded from the whole list.
  */
+/** How far the direction of a photo can be trusted. */
+@Serializable
+enum class HeadingQuality(val label: String) {
+    @SerialName("steady") STEADY("steady"),
+    @SerialName("turning") TURNING("device was turning"),
+    @SerialName("unsure") UNSURE("compass unsure"),
+}
+
+@Serializable
+enum class MeasureMethod(val label: String) {
+    @SerialName("tape") TAPE("Tape"),
+    @SerialName("laser") LASER("Laser"),
+    @SerialName("paced") PACED("Paced"),
+    @SerialName("estimate") ESTIMATE("Estimate"),
+}
+
+@Serializable
+enum class ProjectKind(val label: String) {
+    @SerialName("farm") FARM("Farm"),
+    @SerialName("building") BUILDING("Building"),
+    @SerialName("home") HOME("Home"),
+    @SerialName("garden") GARDEN("Garden"),
+    @SerialName("other") OTHER("Other"),
+}
+
 @Serializable
 sealed interface Event {
     @Serializable @SerialName("walk_started")
@@ -102,6 +127,12 @@ sealed interface Event {
         val file: String? = null,
         val marker: MarkerType? = null,
         val name: String? = null,
+        /** Null on records made before this was kept. */
+        val headingQuality: HeadingQuality? = null,
+        /** The guided 3D set this photo belongs to. */
+        val photoSetId: String? = null,
+        /** Share of matching points with the photo before it in the set, 0 to 1. Null for the first one. */
+        val overlap: Float? = null,
     ) : Event
 
     /** The owner's own words and tags for an observation. Each edit replaces the previous one in the folded state. */
@@ -119,6 +150,8 @@ sealed interface Event {
         val outline: List<LatLon>,
         /** Worst accuracy among the points used, for walked outlines. */
         val accuracyM: Float? = null,
+        /** Set when the outline was made from a walk recorded earlier. */
+        val fromWalkId: String? = null,
     ) : Event
 
     @Serializable @SerialName("paddock_described")
@@ -127,10 +160,35 @@ sealed interface Event {
         val name: String,
         val status: AreaStatus,
         val note: String = "",
+        val project: ProjectKind? = null,
     ) : Event
 
     @Serializable @SerialName("paddock_removed")
     data class AreaRemoved(@SerialName("paddockId") val areaId: String) : Event
+
+    /** The owner's own choice of area for an observation, over the one worked out from its position. Null means none. */
+    @Serializable @SerialName("area_chosen")
+    data class AreaChosen(val observationId: String, val areaId: String?) : Event
+
+    @Serializable @SerialName("checked")
+    data class Checked(val areaId: String, val item: String, val done: Boolean) : Event
+
+    /** A length measured on the ground. It gives a 3D model its scale, which photos alone cannot. */
+    @Serializable @SerialName("measured")
+    data class Measured(
+        val id: String,
+        val what: String,
+        val metres: Double,
+        val method: MeasureMethod,
+        val areaId: String? = null,
+        val photoSetId: String? = null,
+    ) : Event
+
+    @Serializable @SerialName("measurement_removed")
+    data class MeasurementRemoved(val measurementId: String) : Event
+
+    @Serializable @SerialName("photo_set_started")
+    data class PhotoSetStarted(val id: String, val subject: String, val areaId: String? = null) : Event
 
     @Serializable @SerialName("suggested")
     data class Suggested(

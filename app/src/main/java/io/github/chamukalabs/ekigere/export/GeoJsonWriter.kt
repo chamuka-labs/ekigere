@@ -1,16 +1,16 @@
 package io.github.chamukalabs.ekigere.export
 
+import io.github.chamukalabs.ekigere.core.Area
+import io.github.chamukalabs.ekigere.core.Geo
 import io.github.chamukalabs.ekigere.core.LandState
 import io.github.chamukalabs.ekigere.core.LatLon
 import io.github.chamukalabs.ekigere.core.Observation
 import io.github.chamukalabs.ekigere.core.OutlineMethod
 import io.github.chamukalabs.ekigere.core.OutlineVersion
-import io.github.chamukalabs.ekigere.core.Area
 import io.github.chamukalabs.ekigere.core.Position
 import io.github.chamukalabs.ekigere.core.Suggestion
 import io.github.chamukalabs.ekigere.core.TrackPoint
 import io.github.chamukalabs.ekigere.core.Verdict
-import io.github.chamukalabs.ekigere.core.Geo
 
 internal const val SOURCE_PHONE_GPS = "phone_gps"
 internal const val SOURCE_DRAWN = "drawn"
@@ -114,6 +114,7 @@ object GeoJsonWriter {
                 text("kind", if (versionsKept) "area_version" else "area")
                 text("name", area.name)
                 text("status", area.status.name.lowercase())
+                text("project", area.project?.name?.lowercase())
                 text("method", version.method.name.lowercase())
                 whole("version", version.version.toLong())
                 number("area_m2", Fmt.decimal(version.areaM2, AREA_PLACES))

@@ -3,6 +3,7 @@ package io.github.chamukalabs.ekigere.ui.capture
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
 import androidx.camera.core.Preview
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,8 +45,8 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.EkigereApp
+import io.github.chamukalabs.ekigere.core.HeadingQuality
 import io.github.chamukalabs.ekigere.record.Compass
-import io.github.chamukalabs.ekigere.record.CompassAccuracy
 import io.github.chamukalabs.ekigere.record.FRESH_FIX_MS
 import io.github.chamukalabs.ekigere.ui.LandColors
 import kotlinx.coroutines.delay
@@ -62,14 +62,19 @@ const val NO_FIX_PHOTO = "No GPS fix. The photo will be saved without a position
 
 /** Full screen back camera. Shutters at both edges and on the volume keys; tags can be added right after a shot. */
 @Composable
-fun CameraScreen(app: EkigereApp, compass: Compass, onClose: () -> Unit, keys: CameraKeys? = null) {
+fun CameraScreen(app: EkigereApp, compass: Compass, onClose: () -> Unit, keys: CameraKeys? = null, photoSetId: String? = null) {
     val context = LocalContext.current
     if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
         Notice(CAMERA_DENIED, onClose)
         return
     }
     val taker = remember { PhotoTaker(app) }
-    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
+    val guide = remember(photoSetId) { photoSetId?.let { SetGuide(app, it) } }
+    val previewView = remember { PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FIT_CENTER
+            // The guide reads the picture several times a second. From the default surface that can block the screen.
+            if (photoSetId != null) implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        } }
     val heading by compass.heading.collectAsStateWithLifecycle()
     var cameraError by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -87,13 +92,14 @@ fun CameraScreen(app: EkigereApp, compass: Compass, onClose: () -> Unit, keys: C
             app.locator.release(holder)
         }
     }
-    val shoot by rememberUpdatedState { taker.shoot(previewView.display?.rotation, compass.heading.value) }
+    val shoot by rememberUpdatedState { taker.shoot(previewView.display?.rotation, guide) }
     DisposableEffect(keys) {
         val fire = { shoot() }
         keys?.attach(fire)
         onDispose { keys?.detach(fire) }
     }
 
+    guide?.let { SetGuideLoop(it, previewView) }
     Box(Modifier.fillMaxSize().background(LandColors.INK)) {
         AndroidView({ previewView }, Modifier.fillMaxSize())
         Column(Modifier.align(Alignment.TopCenter).padding(EDGE), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -102,7 +108,8 @@ fun CameraScreen(app: EkigereApp, compass: Compass, onClose: () -> Unit, keys: C
         CloseButton(taker, onClose, Modifier.align(Alignment.TopStart).padding(EDGE))
         Shutter({ shoot() }, Modifier.align(Alignment.CenterStart).padding(EDGE))
         Shutter({ shoot() }, Modifier.align(Alignment.CenterEnd).padding(EDGE))
-        AfterShot(app, taker, Modifier.align(Alignment.BottomCenter).padding(EDGE))
+        val bottom = Modifier.align(Alignment.BottomCenter).padding(EDGE)
+        if (guide == null) AfterShot(app, taker, bottom) else SetGuidePanel(app, guide, bottom)
     }
 }
 
@@ -149,7 +156,7 @@ private fun cameraMessage(state: CameraState): String? {
 @Composable
 private fun StatusPanel(app: EkigereApp, compass: Compass, heading: Float?, failure: String?) {
     val fix by app.locator.fix.collectAsStateWithLifecycle()
-    val accuracy by compass.accuracy.collectAsStateWithLifecycle()
+    val quality by compass.quality.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -166,7 +173,11 @@ private fun StatusPanel(app: EkigereApp, compass: Compass, heading: Float?, fail
             add("GPS within %.0f m, %d s old".format(current.location.accuracy, current.ageMs() / MS_PER_SECOND))
         }
         add(headingText(heading))
-        if (accuracy != CompassAccuracy.GOOD) add("Compass unsure. Move the tablet in a figure of eight.")
+        when (quality) {
+            HeadingQuality.STEADY -> Unit
+            HeadingQuality.TURNING -> add("Hold still, the direction is settling.")
+            HeadingQuality.UNSURE -> add("Compass unsure. Move the device in a figure of eight.")
+        }
     }
     Column(
         Modifier.background(LandColors.INK.copy(alpha = OVERLAY_ALPHA), RoundedCornerShape(12.dp)).padding(16.dp),
