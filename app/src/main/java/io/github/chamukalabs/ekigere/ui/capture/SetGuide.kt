@@ -29,6 +29,7 @@ import io.github.chamukalabs.ekigere.ui.LandColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private const val LOOK_EVERY_MS = 400L
 private const val LONG_SIDE_PX = 480
@@ -38,41 +39,42 @@ private const val GREEN_WEIGHT = 150
 private const val BLUE_WEIGHT = 29
 private const val WEIGHT_SHIFT = 8
 
-/** Compares what the camera sees with the last photo of a 3D set, several times a second. */
+/**
+ * Compares what the camera sees with the last saved photo of a 3D set, several times a second. What is kept with a photo
+ * is measured between the saved files, one after the other, so a shot that failed never counts as the last one.
+ */
 class SetGuide(private val app: EkigereApp, val setId: String) {
+    /** Written by the photo saver and read by the preview loop. */
+    @Volatile
     private var last: View? = null
-    private var seen: View? = null
 
     /** Null before the first photo and until the first look. */
     var share by mutableStateOf<Float?>(null)
         private set
 
-    /**
-     * Call at the press. Returns the share to keep with the photo.
-     * ponytail: uses the newest look, up to half a second old; grab a frame at the press if stored values prove stale.
-     */
-    fun taken(): Float? {
-        val kept = share
-        seen?.let { last = it }
-        return kept
+    fun viewOf(photo: File): View? = decodeUpright(photo, LONG_SIDE_PX)?.let { Overlaps.view(greyOf(it)) }
+
+    fun shareWithLast(view: View): Float? = (last ?: loadLast())?.let { Overlaps.between(it, view).share }
+
+    fun saved(view: View) {
+        last = view
     }
 
     /** A set can be continued later, from its last saved photo. */
-    suspend fun start() {
-        val file = app.store.state.value.photosIn(setId).lastOrNull()?.file?.let(app.store::mediaFile) ?: return
-        last = withContext(Dispatchers.Default) { decodeUpright(file, LONG_SIDE_PX)?.let { Overlaps.view(greyOf(it)) } }
+    private fun loadLast(): View? =
+        app.store.state.value.photosIn(setId).lastOrNull()?.file?.let { viewOf(app.store.mediaFile(it)) }
+
+    suspend fun start() = withContext(Dispatchers.Default) {
+        val found = loadLast()
+        if (last == null) last = found
     }
 
     suspend fun look(preview: PreviewView) {
         val frame = preview.bitmap ?: return
-        val against = last
-        val (view, overlap) = withContext(Dispatchers.Default) {
-            val view = Overlaps.view(greyOf(frame))
-            view to against?.let { Overlaps.between(it, view).share }
-        }
-        seen = view
-        // A photo taken while this look was being compared makes its answer about the wrong photo.
-        if (against === last) share = overlap
+        val against = last ?: return
+        val now = withContext(Dispatchers.Default) { Overlaps.between(against, Overlaps.view(greyOf(frame))) }
+        // A photo saved meanwhile makes this answer about the wrong photo.
+        if (against === last) share = now.share
     }
 }
 
@@ -97,7 +99,7 @@ fun SetGuidePanel(app: EkigereApp, guide: SetGuide, modifier: Modifier = Modifie
     ) {
         Text(state.photoSets[guide.setId]?.subject.orEmpty(), color = LandColors.PAPER, fontSize = BODY)
         Text(setAdvice(guide.share), color = LandColors.PAPER, fontSize = TITLE, fontWeight = FontWeight.Bold)
-        Text("${review.photos} photos, seen from ${review.sides} of $SIDES sides, ${review.weakLinks} weak joins", color = LandColors.PAPER, fontSize = BODY)
+        Text("Photos: ${review.photos}. Directions: ${review.sides} of $SIDES. Weak joins: ${review.weakLinks}.", color = LandColors.PAPER, fontSize = BODY)
     }
 }
 

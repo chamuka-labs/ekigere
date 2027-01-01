@@ -38,9 +38,9 @@ fun metresIn(text: String): Double? =
 /** Lengths for an area or a photo set: the list so far and a form for the next one. */
 @Composable
 fun Measurements(app: EkigereApp, measured: List<Measurement>, areaId: String? = null, photoSetId: String? = null) {
-    var what by remember { mutableStateOf("") }
-    var length by remember { mutableStateOf("") }
-    var method by remember { mutableStateOf(MeasureMethod.TAPE) }
+    var what by remember(areaId, photoSetId) { mutableStateOf("") }
+    var length by remember(areaId, photoSetId) { mutableStateOf("") }
+    var method by remember(areaId, photoSetId) { mutableStateOf(MeasureMethod.TAPE) }
     val metres = metresIn(length)
     Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
         Text("Measurements", fontSize = BODY, fontWeight = FontWeight.Bold)

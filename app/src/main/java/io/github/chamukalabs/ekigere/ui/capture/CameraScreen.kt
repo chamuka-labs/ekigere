@@ -70,7 +70,11 @@ fun CameraScreen(app: EkigereApp, compass: Compass, onClose: () -> Unit, keys: C
     }
     val taker = remember { PhotoTaker(app) }
     val guide = remember(photoSetId) { photoSetId?.let { SetGuide(app, it) } }
-    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
+    val previewView = remember { PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FIT_CENTER
+            // The guide reads the picture several times a second. From the default surface that can block the screen.
+            if (photoSetId != null) implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        } }
     val heading by compass.heading.collectAsStateWithLifecycle()
     var cameraError by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -88,7 +92,7 @@ fun CameraScreen(app: EkigereApp, compass: Compass, onClose: () -> Unit, keys: C
             app.locator.release(holder)
         }
     }
-    val shoot by rememberUpdatedState { taker.shoot(previewView.display?.rotation, photoSetId, guide?.taken()) }
+    val shoot by rememberUpdatedState { taker.shoot(previewView.display?.rotation, guide) }
     DisposableEffect(keys) {
         val fire = { shoot() }
         keys?.attach(fire)

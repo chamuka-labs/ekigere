@@ -30,7 +30,7 @@ fun LandState.areaOf(observation: Observation): AreaLink? {
     candidates.firstOrNull { inside(it.current.outline, at) }?.let { return AreaLink(it, LinkReason.INSIDE) }
     val nearest = candidates.minByOrNull { edgeDistanceM(it.current.outline, at) } ?: return null
     if (edgeDistanceM(nearest.current.outline, at) <= LINK_EDGE_M) return AreaLink(nearest, LinkReason.NEAR)
-    val heading = observation.headingDeg?.takeIf { observation.headingQuality != HeadingQuality.UNSURE } ?: return null
+    val heading = observation.headingDeg?.takeIf { observation.headingIsGood } ?: return null
     val seen = candidates.mapNotNull { area -> facingDistanceM(area.current.outline, at, heading)?.let { area to it } }.minByOrNull { it.second }
     return seen?.let { AreaLink(it.first, LinkReason.FACING) }
 }

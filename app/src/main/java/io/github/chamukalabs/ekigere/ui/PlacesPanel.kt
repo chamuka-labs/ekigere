@@ -69,7 +69,7 @@ private fun PlacesList(
     if (state.photoSets.isNotEmpty()) Text("3D photo sets", fontSize = TITLE, fontWeight = FontWeight.Bold)
     state.photoSets.values.forEach { set ->
         val review = state.reviewOf(set.id)
-        QuietButton("${set.subject}, ${review.photos} photos, ${review.sides} of $SIDES sides", { onSet(set.id) }, wide)
+        QuietButton("${set.subject}, ${review.photos} photos, ${review.sides} of $SIDES directions", { onSet(set.id) }, wide)
     }
     QuietButton("Close", onClose, wide)
 }
@@ -108,10 +108,10 @@ private fun WalkPicker(app: EkigereApp, state: LandState, onArea: (String) -> Un
 }
 
 private fun choiceOf(app: EkigereApp, walkId: String, startedMs: Long): WalkChoice {
-    val draft = WalkLoop.draftOf("", app.store.track(walkId))
-    val closing = draft.close()
+    val track = app.store.track(walkId)
+    val closing = WalkLoop.close("", track)
     val area = (closing as? Closing.Ready)?.takeIf { it.warning == null }?.let { ", around ${size(Geo.areaM2(it.outline))}" }.orEmpty()
-    return WalkChoice(walkId, "${shortTime(startedMs)}, ${draft.lengthM.toInt()} m$area.", closing)
+    return WalkChoice(walkId, "${shortTime(startedMs)}, ${WalkLoop.draftOf("", track).lengthM.toInt()} m$area.", closing)
 }
 
 @Composable
@@ -136,7 +136,7 @@ fun SetPanel(app: EkigereApp, setId: String, onPhotos: () -> Unit, onClose: () -
     val review = state.reviewOf(setId)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GAP)) {
         Text(set.subject, fontSize = TITLE, fontWeight = FontWeight.Bold)
-        Text("${review.photos} photos, seen from ${review.sides} of $SIDES sides.", fontSize = BODY)
+        Text("${review.photos} photos, facing ${review.sides} of $SIDES directions.", fontSize = BODY)
         if (review.weakLinks > 0) Text("${review.weakLinks} photos may not join the one before. Take a few more there.", fontSize = BODY)
         BigButton(if (review.photos == 0) "Take photos" else "Take more photos", onPhotos, Modifier.fillMaxWidth())
         Measurements(app, state.measurements.values.filter { it.photoSetId == setId }, photoSetId = setId)

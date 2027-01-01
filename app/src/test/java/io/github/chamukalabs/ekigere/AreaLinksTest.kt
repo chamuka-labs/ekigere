@@ -22,13 +22,13 @@ import io.github.chamukalabs.ekigere.core.observationsIn
 import io.github.chamukalabs.ekigere.core.reviewOf
 import io.github.chamukalabs.ekigere.core.setAdvice
 import io.github.chamukalabs.ekigere.core.sidesSeen
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** Roughly one metre in degrees at the equator. */
 private const val METRE = 0.000009
@@ -59,10 +59,10 @@ class AreaLinksTest {
 
     @Test fun outsideItCountsOnlyAtTheEdgeOrWhenTheCameraFacesIt() {
         on(square("a", 50.0), photo("edge", at(-5.0, 25.0), 270f), photo("facing", at(-25.0, 25.0), 90f), photo("away", at(-25.0, 25.0), 270f))
-        on(photo("beyond", at(-60.0, 25.0), 90f), photo("unsure", at(-25.0, 25.0), 90f, HeadingQuality.UNSURE), photo("rough", at(10.0, 10.0, 60f)), photo("lost", null))
+        on(photo("beyond", at(-60.0, 25.0), 90f), photo("turning", at(-25.0, 25.0), 90f, HeadingQuality.TURNING), photo("unsure", at(-25.0, 25.0), 90f, HeadingQuality.UNSURE), photo("rough", at(10.0, 10.0, 60f)), photo("lost", null))
         assertEquals(LinkReason.NEAR, link("edge")!!.reason)
         assertEquals(LinkReason.FACING, link("facing")!!.reason)
-        listOf("away", "beyond", "unsure", "rough", "lost").forEach { assertNull(it, link(it)) }
+        listOf("away", "beyond", "unsure", "turning", "rough", "lost").forEach { assertNull(it, link(it)) }
     }
 
     @Test fun theOwnersChoiceWinsAndCanBeNone() {
@@ -88,7 +88,10 @@ class AreaLinksTest {
         assertTrue(WalkLoop.isLoop(circle))
         assertFalse(WalkLoop.isLoop(line))
         assertFalse(WalkLoop.isLoop(still))
-        val ready = WalkLoop.draftOf("", circle).close() as Closing.Ready
+        val lost = circle.filterIndexed { i, _ -> i !in 30..50 }
+        assertFalse("A hole in the track is not closed silently", WalkLoop.isLoop(lost))
+        assertTrue((WalkLoop.close("", lost) as Closing.Ready).warning!!.startsWith("The GPS was lost"))
+        val ready = WalkLoop.close("", circle) as Closing.Ready
         on(WalkLoop.event("a", "w", ready))
         assertEquals("w", state.areas.getValue("a").current.fromWalkId)
         assertEquals(Math.PI * 1600, Geo.areaM2(ready.outline), 150.0)

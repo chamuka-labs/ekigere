@@ -5,6 +5,7 @@ import io.github.chamukalabs.ekigere.core.Event
 import io.github.chamukalabs.ekigere.core.LandState
 import io.github.chamukalabs.ekigere.core.MarkerType
 import io.github.chamukalabs.ekigere.core.MeasureMethod
+import io.github.chamukalabs.ekigere.core.ObservationKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -30,6 +31,16 @@ class EkifoWriterTest {
     }
 
     private fun JsonObject.text(name: String) = getValue(name).jsonPrimitive.content
+
+    @Test fun aPhotoSetKeepsItsPhotosAndMeasurements() {
+        val all = lines(
+            Event.PhotoSetStarted("s", "Shelf"),
+            Event.Observed("p", null, ObservationKind.PHOTO, null, file = "p.jpg", photoSetId = "s"),
+            Event.Measured("t", "height", 1.8, MeasureMethod.TAPE, photoSetId = "s"),
+        )
+        assertTrue(all.any { it.text("record_key") == "link.part_of/p" })
+        assertTrue(all.any { it.text("record_key").startsWith("measurement.") })
+    }
 
     /** The digest Ekifo itself publishes for this payload in its small-farm fixture. */
     @Test fun hashesLikeEkifo() {
@@ -58,6 +69,9 @@ class EkifoWriterTest {
             assertTrue("$key changed under its old revision", new.second == old.second || new.first > old.first)
         }
         assertEquals(before["geo.position/p"], after["geo.position/p"])
+        val noted = byKey(lines(*base, Event.Annotated("p", "Loose post", emptySet())))
+        assertEquals("A note leaves the reading alone", before["geo.position/p"], noted["geo.position/p"])
+        assertTrue("An old export must look old", noted.getValue("records.events/records").first > before.getValue("records.events/records").first)
         assertTrue(after.getValue("geo.outline/a").first > before.getValue("geo.outline/a").first)
     }
 }

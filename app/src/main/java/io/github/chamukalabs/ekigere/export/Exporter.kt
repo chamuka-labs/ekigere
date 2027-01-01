@@ -42,6 +42,8 @@ class ExportData(
 )
 
 private const val TEXT_FILES = 12
+/** The largest batch Ekifo takes. */
+private const val EKIFO_MAX_BYTES = 8 * 1024 * 1024
 private const val COPY_BUFFER_BYTES = 64 * 1024
 private const val MEDIA_DIR = "media"
 
@@ -69,7 +71,9 @@ fun runExport(data: ExportData, sink: ExportSink, folder: String, onProgress: (d
         step()
         sink.writeText("photo-sets.csv") { CsvWriter.writePhotoSets(it, data.state) }
         step()
-        sink.writeText("ekifo.ndjson") { EkifoWriter(data.state, data.events, data.sourceKey, data.nowMs).write(it) }
+        val batch = StringBuilder().also { EkifoWriter(data.state, data.events, data.sourceKey, data.nowMs).write(it) }.toString()
+        val tooBig = batch.toByteArray().size > EKIFO_MAX_BYTES
+        sink.writeText("ekifo.ndjson") { it.append(batch) }
         step()
         var trackPoints = 0
         sink.writeText("track.csv") { trackPoints = CsvWriter.writeTrack(it, data.state, data.track) }
@@ -93,7 +97,7 @@ fun runExport(data: ExportData, sink: ExportSink, folder: String, onProgress: (d
         sink.writeText("README.txt") { ReadmeWriter.write(it, data.state, data.events, facts, data.appVersion, data.nowMs) }
         step()
         sink.publish()
-        return ExportResult.Done(folder, total, facts.mediaMissing, doneMessage(folder, facts))
+        return ExportResult.Done(folder, total, facts.mediaMissing, doneMessage(folder, facts, tooBig))
     } catch (e: Throwable) {
         runCatching { sink.discard() }
         if (e is CancellationException) throw e
@@ -101,9 +105,10 @@ fun runExport(data: ExportData, sink: ExportSink, folder: String, onProgress: (d
     }
 }
 
-private fun doneMessage(folder: String, facts: RunFacts): String {
+private fun doneMessage(folder: String, facts: RunFacts, tooBig: Boolean): String {
+    val ekifo = if (tooBig) " ekifo.ndjson is over 8 MB, which Ekifo refuses. The other files are complete." else ""
     val missing = if (facts.mediaMissing > 0) " ${facts.mediaMissing} media files were missing on the phone." else ""
-    return "Saved to $folder.$missing"
+    return "Saved to $folder.$missing$ekifo"
 }
 
 private fun ExportSink.writeText(path: String, write: (Appendable) -> Unit) {

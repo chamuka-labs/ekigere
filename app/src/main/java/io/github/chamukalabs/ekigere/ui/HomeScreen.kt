@@ -153,7 +153,7 @@ private fun EndWalkButton(app: EkigereApp, modifier: Modifier, onArea: (String) 
         RecordingService.endWalk(app)
         asking = false
     }
-    val track = remember { app.liveTrack.value }
+    val track = remember { app.liveTrack.value.filter { it.walkId == app.store.state.value.openWalk?.id } }
     val isLoop by produceState(false) { value = withContext(Dispatchers.Default) { WalkLoop.isLoop(track) } }
     AlertDialog(
         onDismissRequest = { asking = false },
@@ -169,7 +169,7 @@ private fun EndWalkButton(app: EkigereApp, modifier: Modifier, onArea: (String) 
 
 private fun saveLoop(app: EkigereApp, track: List<TrackPoint>): String? {
     val walkId = track.firstOrNull()?.walkId ?: return null
-    val ready = WalkLoop.draftOf("", track).close() as? Closing.Ready ?: return null
+    val ready = WalkLoop.close("", track) as? Closing.Ready ?: return null
     return Store.newId().also { app.store.record(WalkLoop.event(it, walkId, ready)) }
 }
 

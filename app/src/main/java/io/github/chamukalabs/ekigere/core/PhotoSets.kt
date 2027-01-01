@@ -10,13 +10,14 @@ const val SAME_VIEW = 0.9f
 const val SIDES = 8
 private const val FULL_CIRCLE = 360f
 
+/** [weakLinks] includes photos whose join was never measured. */
 data class SetReview(val photos: Int, val weakLinks: Int, val sides: Int)
 
 fun LandState.photosIn(setId: String): List<Observation> = observations.values.filter { it.photoSetId == setId }.sortedBy { it.atMs }
 
 fun LandState.reviewOf(setId: String): SetReview {
     val photos = photosIn(setId)
-    return SetReview(photos.size, photos.count { (it.overlap ?: 1f) < WEAK_OVERLAP }, sidesSeen(photos.mapNotNull { it.headingDeg }))
+    return SetReview(photos.size, photos.drop(1).count { (it.overlap ?: 0f) < WEAK_OVERLAP }, sidesSeen(photos.filter { it.headingIsGood }.mapNotNull { it.headingDeg }))
 }
 
 fun sidesSeen(headings: List<Float>): Int =

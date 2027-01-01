@@ -17,7 +17,10 @@ data class Observation(
     val headingQuality: HeadingQuality? = null,
     val photoSetId: String? = null,
     val overlap: Float? = null,
-)
+) {
+    /** Older records do not say, and count as good. */
+    val headingIsGood get() = headingQuality == null || headingQuality == HeadingQuality.STEADY
+}
 
 data class Measurement(
     val id: String,

@@ -61,7 +61,8 @@ fun ExportPanel(app: EkigereApp, onClose: () -> Unit) {
         }
         Text(text, style = MaterialTheme.typography.titleLarge)
         if (state is ExportState.Running) LinearProgressIndicator()
-        ZoneChoice(app)
+        // A change half way would give one export two zones.
+        if (state !is ExportState.Running) ZoneChoice(app)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             BigButton("Export", app.exportJob::start, enabled = state !is ExportState.Running)
             QuietButton("Close", onClose)

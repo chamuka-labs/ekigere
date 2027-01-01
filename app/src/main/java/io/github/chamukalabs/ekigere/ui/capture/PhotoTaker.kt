@@ -52,7 +52,7 @@ class PhotoTaker(private val app: EkigereApp) {
      * Position is taken now, at the press. The direction is read again when the camera really takes the picture,
      * up to a second later: a device still turning would otherwise keep the direction it had before.
      */
-    fun shoot(displayRotation: Int?, photoSetId: String? = null, overlap: Float? = null) {
+    fun shoot(displayRotation: Int?, guide: SetGuide? = null) {
         if (app.store.mediaDir.usableSpace < MIN_FREE_BYTES) {
             _failure.value = PHOTO_STORAGE_FULL
             return
@@ -68,18 +68,17 @@ class PhotoTaker(private val app: EkigereApp) {
             headingDeg = app.compass.heading.value,
             file = "$id.jpg",
             headingQuality = app.compass.quality.value,
-            photoSetId = photoSetId,
-            overlap = overlap,
+            photoSetId = guide?.setId,
         )
         val part = app.store.mediaFile("$id.jpg.part")
         val metadata = ImageCapture.Metadata().apply { location = fix?.location }
         val options = ImageCapture.OutputFileOptions.Builder(part).setMetadata(metadata).build()
         capture.targetRotation = displayRotation ?: Surface.ROTATION_0
         _pending.update { it + 1 }
-        capture.takePicture(options, SAVER, Saved(observed, part))
+        capture.takePicture(options, SAVER, Saved(observed, part, guide))
     }
 
-    private inner class Saved(private var observed: Event.Observed, private val part: File) : ImageCapture.OnImageSavedCallback {
+    private inner class Saved(private var observed: Event.Observed, private val part: File, private val guide: SetGuide?) : ImageCapture.OnImageSavedCallback {
         override fun onCaptureStarted() {
             val quality = maxOf(app.compass.quality.value, observed.headingQuality ?: HeadingQuality.UNSURE)
             observed = observed.copy(headingDeg = app.compass.heading.value, headingQuality = quality)
@@ -91,7 +90,10 @@ class PhotoTaker(private val app: EkigereApp) {
                 done(PHOTO_NOT_SAVED)
                 return
             }
+            val view = guide?.viewOf(final)
+            if (guide != null && view != null) observed = observed.copy(overlap = guide.shareWithLast(view))
             val stored = runCatching { app.store.record(observed) }.isSuccess
+            if (stored && view != null) guide?.saved(view)
             if (stored) _lastSaved.value = observed.id
             done(if (stored) null else PHOTO_NOT_SAVED)
         }
