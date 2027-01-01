@@ -143,7 +143,7 @@ private fun DraftPanel(
         message?.let { Text(it, style = Type.STRONG) }
     }
     warning?.let { ready ->
-        Confirm(ready.warning!!, "Close anyway", onYes = { onClosed(record(app, draft, ready)) }) { warning = null }
+        Confirm(ready.warning!!, "Finish anyway", onYes = { onClosed(record(app, draft, ready)) }) { warning = null }
     }
     if (cancel) Confirm("Throw away this outline?", "Throw away", onYes = { update(null); controller.tapHandler = null }, no = "Keep it") { cancel = false }
 }

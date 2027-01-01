@@ -105,8 +105,11 @@ fun HomeScreen(app: EkigereApp, keys: CameraKeys) {
             val beside = maxWidth >= WIDE
             val fullHeight = maxHeight
             val sheetWidth = if (beside) SHEET_WIDTH else maxWidth - RAIL_WIDTH
-            val taken = if (beside && panel != Panel.None) SHEET_WIDTH else 0.dp
-            LandMap(app, controller, Modifier.fillMaxSize().padding(end = RAIL_WIDTH + taken)) { WalkStatus(app) }
+            val showing = panel != Panel.None
+            val right = if (beside && showing) SHEET_WIDTH else 0.dp
+            // The map keeps its own space in both layouts, or the walker's position would sit behind the panel.
+            val below = if (!beside && showing) fullHeight * LOW_SHEET_SHARE else 0.dp
+            LandMap(app, controller, Modifier.fillMaxSize().padding(end = RAIL_WIDTH + right, bottom = below)) { WalkStatus(app) }
             // One place for the panel in both layouts, so turning the tablet never closes a half made outline.
             if (panel != Panel.None) {
                 val height = if (beside) Modifier.fillMaxHeight() else Modifier.fillMaxHeight(LOW_SHEET_SHARE)

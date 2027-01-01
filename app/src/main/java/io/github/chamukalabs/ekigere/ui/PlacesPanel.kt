@@ -91,7 +91,7 @@ private fun WalkPicker(app: EkigereApp, state: LandState, onArea: (String) -> Un
         }
     }
     asking?.let { choice ->
-        Confirm((choice.closing as Closing.Ready).warning!!, "Close anyway", onYes = { save(choice) }) { asking = null }
+        Confirm((choice.closing as Closing.Ready).warning!!, "Use it anyway", onYes = { save(choice) }) { asking = null }
     }
 }
 
