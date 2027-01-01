@@ -6,4 +6,4 @@ Report a vulnerability, or private data you found in this repository, through "R
 - Records are not encrypted by the app. Use the device's own lock and encryption.
 - An export holds exact positions, photos and voices. Treat the folder as private.
 
-Only the latest commit on `main` receives fixes.
+Only the newest release receives fixes. Release builds are signed in a separate job that runs no build code, and carry a build attestation.

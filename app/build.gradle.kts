@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val keystorePath = providers.gradleProperty("ekigere.keystore")
+val keystorePath = providers.gradleProperty("ekigere.keystore").filter { it.isNotBlank() }
 val keystorePassword = providers.gradleProperty("ekigere.keystore.password")
 
 android {
@@ -15,8 +15,9 @@ android {
         applicationId = "io.github.chamukalabs.ekigere"
         minSdk = 29
         targetSdk = 31
-        versionCode = 1
-        versionName = "0.1.0"
+        // A release run passes both; its code always rises, which is what Android needs to accept an update.
+        versionCode = providers.gradleProperty("ekigere.versionCode").map { it.toInt() }.getOrElse(1)
+        versionName = providers.gradleProperty("ekigere.versionName").getOrElse("${providers.gradleProperty("ekigere.version").get()}-local")
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -53,10 +54,11 @@ kotlin {
 
 val forbiddenGroups = listOf("com.google.android.gms", "com.google.firebase", "com.google.android.play")
 val checkNoGoogleServices = tasks.register("checkNoGoogleServices") {
-    val root = configurations.named("debugRuntimeClasspath").flatMap { it.incoming.resolutionResult.rootComponent }
+    val roots = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath")
+        .map { name -> configurations.named(name).flatMap { it.incoming.resolutionResult.rootComponent } }
     doLast {
         val seen = mutableSetOf<String>()
-        val queue = ArrayDeque(listOf(root.get()))
+        val queue = ArrayDeque(roots.map { it.get() })
         while (queue.isNotEmpty()) {
             val component = queue.removeFirst()
             if (!seen.add(component.id.displayName)) continue

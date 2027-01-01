@@ -14,6 +14,9 @@ It gives reconnaissance, not a survey and not a legal boundary.
 - `AVOID` markers are always drawn on top and cannot be hidden.
 - No Google Play services: the build fails if one appears.
 
+## Install
+Download `ekigere.apk` from [Releases](https://github.com/chamuka-labs/ekigere/releases) and install it on an arm64 device with Android 10 or later. `gh attestation verify ekigere.apk -R chamuka-labs/ekigere` shows that it was built here from this code. Builds marked pre-release have not been tried in the field yet.
+
 ## Build
 You need JDK 17 or later and the Android SDK.
 ```bash
