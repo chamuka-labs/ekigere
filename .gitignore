@@ -1,0 +1,28 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+__pycache__/
+.venv/
+.DS_Store
+.idea/
+
+# Built or fetched
+*.apk
+*.aab
+*.aar
+*.onnx
+app/libs/
+/landpack-out/
+/models-out/
+/calib-out/
+
+# Real places. Nothing exported from the app belongs here; see CONTRIBUTING.md.
+*.gpx
+*.kml
+*.kmz
+*.geojson
+*.db
+*.db-*
+*.wav
+*.heic

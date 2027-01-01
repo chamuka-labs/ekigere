@@ -1,0 +1,4 @@
+title = "ekigere gitleaks config"
+
+[extend]
+useDefault = true

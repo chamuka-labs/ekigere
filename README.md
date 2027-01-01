@@ -1,0 +1,42 @@
+# Ekigere
+
+Ekigere (Luganda: footstep) records a real place by walking it. An offline Android app keeps the track, photos with position and direction, voice notes, markers, outlines and measurements, and exports them to open formats. Use it for a farm, a building, a home or any other project where you need to know what is there before you change it. It is a Chamuka Labs project and can feed [Ekifo](https://github.com/chamuka-labs/ekifo).
+
+**The app has no network permission.** Data leaves the device only through an export you start.
+
+It gives reconnaissance, not a survey and not a legal boundary.
+
+## Rules the code keeps
+- Records are only ever added. The database refuses UPDATE and DELETE; a correction is a new event (`core/Model.kt`, `data/Store.kt`).
+- Each GPS point is on disk before the next one. A killed app picks up the open walk by itself.
+- A position older than 5 seconds is never used as "here". A photo or note without a fresh fix is still saved, without a position.
+- Walked, drawn and surveyed outlines are labelled and never mixed.
+- `AVOID` markers are always drawn on top and cannot be hidden.
+- No Google Play services: the build fails if one appears.
+
+## Build
+You need JDK 17 or later and the Android SDK.
+```bash
+./scripts/install-hooks.sh                # once per clone: blocks private data, see CONTRIBUTING.md
+tools/models/fetch_sherpa_aar.sh          # once: the speech library, checked against a pinned sha256
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+To sign with your own key, set `ekigere.keystore` and `ekigere.keystore.password` in `~/.gradle/gradle.properties`. An app signed with another key cannot update the installed one, and **uninstalling deletes the records**.
+
+## Optional files
+The app records without them.
+```bash
+F=/sdcard/Android/data/io.github.chamukalabs.ekigere/files
+uv run tools/landpack/build.py --center LAT,LON --half-km 3 --out landpack-out --outline outline.geojson --points points.geojson
+adb push landpack-out/. $F/landpack/      # satellite images, slope, outline
+uv run tools/models/prepare.py
+adb push models-out/. $F/models/          # photo tags and speech
+```
+Land packs hold real positions. They are ignored by git and must stay out of it.
+
+## Device settings
+Allow location all the time, camera and microphone. Some makers stop apps with the screen off: on a Huawei device open Optimizer, App launch, set Ekigere to manual and turn on all three switches.
+
+## License
+MIT, see [LICENSE](LICENSE) and [NOTICE](NOTICE).

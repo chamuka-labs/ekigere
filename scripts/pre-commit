@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Pre-commit hook: what this commit adds, against the public baseline, the key shapes and your own
+# private list (~/.config/ekigere/denylist, one extended regex per line, outside the repo).
+# The findings name files, never what was found. Installed by scripts/install-hooks.sh.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+# A merge stages everything the other side already published. The push reads what the merge changed.
+if [ -e "$(git rev-parse --git-path MERGE_HEAD)" ]; then exit 0; fi
+if [ -z "${PERSONAL_DENYLIST:-}" ] && [ ! -s "${EKIGERE_DENYLIST:-$HOME/.config/ekigere/denylist}" ]; then
+    echo "pre-commit: no private list on this machine, so names of people and places are not checked. See CONTRIBUTING.md." >&2
+fi
+if ! bash scripts/personal-data-scan.sh --staged; then
+    echo "Commit blocked. Take the personal data, place or key out first." >&2
+    echo "  Made-up places belong near latitude 0, longitude 0. A made-up key carries gitleaks:allow on its line." >&2
+    exit 1
+fi

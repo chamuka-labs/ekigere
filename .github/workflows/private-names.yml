@@ -1,0 +1,75 @@
+name: Private names
+
+# Reads every pull request against the maintainers' private list, a repository secret. It runs from
+# main when CI starts and never executes anything from the pull request: the script and baseline are
+# main's, and the pull request is only read as text. The result is a commit status, which the branch
+# rules require. Without the secret the status is red, so a missing list cannot pass for a clean one.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [requested]
+permissions: {}
+jobs:
+  scan:
+    name: Scan against the private list
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    env:
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      CONTEXT: Private names
+    steps:
+      - name: Mark it pending
+        run: gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state=pending -f context="$CONTEXT" -f description="Scanning"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          persist-credentials: false
+      # Data only. Nothing in this folder is run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.event.workflow_run.head_repository.full_name }}
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan
+        id: scan
+        env:
+          PERSONAL_DENYLIST: ${{ secrets.PERSONAL_DENYLIST }}
+        run: |
+          set +e
+          result() { echo "state=$1" >> "$GITHUB_OUTPUT"; echo "text=$2" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ -n "$PERSONAL_DENYLIST" ] || result failure "The private list is not set, so nothing was checked"
+          words="$RUNNER_TEMP/words.txt"
+          gh api --method GET "repos/$REPO/pulls" -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" --jq '.[] | .title, .body // ""' > "$words" || result failure "The pull request text could not be read"
+          printf '%s\n' "$HEAD_BRANCH" >> "$words"
+          rm -f pr/.personal-data-allow
+          base=$(git -C trusted rev-parse HEAD)
+          cd pr
+          git fetch -q "$GITHUB_WORKSPACE/trusted" HEAD
+          export PERSONAL_BASELINE="$GITHUB_WORKSPACE/trusted/scripts/personal-data-baseline.txt"
+          scan="$GITHUB_WORKSPACE/trusted/scripts/personal-data-scan.sh"
+          where=""
+          check() { bash "$scan" "${@:2}" || where="$where${where:+, }$1"; }
+          check files
+          check commits --commits "$HEAD_SHA --not $base"
+          check "title, description or branch name" --text "$words"
+          [ -z "$where" ] || result failure "Private data in the pull request: $where"
+          result success "Nothing on the private list was found"
+      - name: Post the result
+        if: always()
+        env:
+          STATE: ${{ steps.scan.outputs.state || 'failure' }}
+          TEXT: ${{ steps.scan.outputs.text || 'The scan did not finish' }}
+        run: |
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$STATE" -f context="$CONTEXT" \
+            -f description="$TEXT" -f target_url="$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
