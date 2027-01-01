@@ -29,13 +29,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.EkigereApp
 import io.github.chamukalabs.ekigere.core.Event
+import io.github.chamukalabs.ekigere.core.HeadingQuality
+import io.github.chamukalabs.ekigere.core.LandState
 import io.github.chamukalabs.ekigere.core.MarkerType
 import io.github.chamukalabs.ekigere.core.Observation
 import io.github.chamukalabs.ekigere.core.ObservationKind
+import io.github.chamukalabs.ekigere.core.areaOf
 import io.github.chamukalabs.ekigere.ui.LandColors
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private const val PHOTO_PX = 1600
 private val PHOTO_MAX_HEIGHT = 520.dp
@@ -65,7 +68,8 @@ fun ObservationSheet(app: EkigereApp, observationId: String, onClose: () -> Unit
         }
         Text(positionText(observation.position), fontSize = BODY)
         Text(localTime(observation.atMs), fontSize = BODY)
-        if (observation.kind != ObservationKind.MARKER) Text(headingText(observation.headingDeg), fontSize = BODY)
+        if (observation.kind != ObservationKind.MARKER) Text(headingText(observation.headingDeg) + observation.headingQuality?.takeIf { it != HeadingQuality.STEADY }?.let { ", ${it.label}" }.orEmpty(), fontSize = BODY)
+        AreaOf(app, state, observation)
         NoteEditor(app, observation)
         TagChips(app, observation)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -79,6 +83,25 @@ private fun title(o: Observation): String = when (o.kind) {
     ObservationKind.PHOTO -> "Photo"
     ObservationKind.VOICE -> "Voice note"
     ObservationKind.MARKER -> listOfNotNull(o.marker?.label ?: MarkerType.OTHER.label, o.name).joinToString(" ")
+}
+
+/** The area it belongs to and why, with a way to correct it. */
+@Composable
+private fun AreaOf(app: EkigereApp, state: LandState, observation: Observation) {
+    if (state.areas.isEmpty()) return
+    var choosing by remember(observation.id) { mutableStateOf(false) }
+    val link = state.areaOf(observation)
+    Text(link?.let { "Belongs to ${it.area.name}: ${it.reason.label}." } ?: "Belongs to no area.", fontSize = BODY)
+    if (!choosing) {
+        QuietButton("Change area", { choosing = true })
+        return
+    }
+    val choose: (String?) -> Unit = {
+        app.store.record(Event.AreaChosen(observation.id, it))
+        choosing = false
+    }
+    state.areas.values.forEach { area -> Choice(area.name, area.id == link?.area?.id) { choose(area.id) } }
+    Choice("No area", link == null) { choose(null) }
 }
 
 @Composable

@@ -14,7 +14,22 @@ data class Observation(
     val name: String?,
     val note: String = "",
     val tags: Set<LandTag> = emptySet(),
+    val headingQuality: HeadingQuality? = null,
+    val photoSetId: String? = null,
+    val overlap: Float? = null,
 )
+
+data class Measurement(
+    val id: String,
+    val atMs: Long,
+    val what: String,
+    val metres: Double,
+    val method: MeasureMethod,
+    val areaId: String?,
+    val photoSetId: String?,
+)
+
+data class PhotoSet(val id: String, val atMs: Long, val subject: String, val areaId: String?)
 
 data class OutlineVersion(
     val version: Int,
@@ -22,6 +37,7 @@ data class OutlineVersion(
     val method: OutlineMethod,
     val outline: List<LatLon>,
     val accuracyM: Float?,
+    val fromWalkId: String? = null,
 ) {
     val areaM2 get() = Geo.areaM2(outline)
 }
@@ -32,6 +48,9 @@ data class Area(
     val status: AreaStatus,
     val note: String,
     val versions: List<OutlineVersion>,
+    val project: ProjectKind? = null,
+    /** Checklist items the owner ticked. */
+    val checked: Set<String> = emptySet(),
 ) {
     val current get() = versions.last()
 }
@@ -55,6 +74,10 @@ data class LandState(
     val observations: Map<String, Observation> = emptyMap(),
     val areas: Map<String, Area> = emptyMap(),
     val suggestions: Map<String, Suggestion> = emptyMap(),
+    val measurements: Map<String, Measurement> = emptyMap(),
+    val photoSets: Map<String, PhotoSet> = emptyMap(),
+    /** Observation id to the area the owner chose, or to null for none. */
+    val chosenAreas: Map<String, String?> = emptyMap(),
 ) {
     val openWalk get() = walks.values.lastOrNull { it.endedMs == null }
 
@@ -66,6 +89,7 @@ data class LandState(
             is Event.Observed -> copy(
                 observations = observations + (e.id to Observation(
                     e.id, e.walkId, e.kind, atMs, e.position, e.headingDeg, e.file, e.marker, e.name,
+                    headingQuality = e.headingQuality, photoSetId = e.photoSetId, overlap = e.overlap,
                 )),
             )
             is Event.Annotated -> copy(
@@ -74,9 +98,18 @@ data class LandState(
             is Event.ObservationRemoved -> copy(observations = observations - e.observationId)
             is Event.AreaOutlined -> copy(areas = areas + (e.areaId to outlined(e, atMs)))
             is Event.AreaDescribed -> copy(
-                areas = areas.change(e.areaId) { it.copy(name = e.name, status = e.status, note = e.note) },
+                areas = areas.change(e.areaId) { it.copy(name = e.name, status = e.status, note = e.note, project = e.project ?: it.project) },
             )
             is Event.AreaRemoved -> copy(areas = areas - e.areaId)
+            is Event.AreaChosen -> copy(chosenAreas = chosenAreas + (e.observationId to e.areaId))
+            is Event.Checked -> copy(
+                areas = areas.change(e.areaId) { it.copy(checked = if (e.done) it.checked + e.item else it.checked - e.item) },
+            )
+            is Event.Measured -> copy(
+                measurements = measurements + (e.id to Measurement(e.id, atMs, e.what, e.metres, e.method, e.areaId, e.photoSetId)),
+            )
+            is Event.MeasurementRemoved -> copy(measurements = measurements - e.measurementId)
+            is Event.PhotoSetStarted -> copy(photoSets = photoSets + (e.id to PhotoSet(e.id, atMs, e.subject, e.areaId)))
             is Event.Suggested -> copy(
                 suggestions = suggestions + (e.id to Suggestion(
                     e.id, atMs, e.source, e.text, e.tag, e.confidence, e.evidence, e.model, e.at,
@@ -88,7 +121,7 @@ data class LandState(
 
     private fun outlined(e: Event.AreaOutlined, atMs: Long): Area {
         val existing = areas[e.areaId]
-        val version = OutlineVersion((existing?.versions?.size ?: 0) + 1, atMs, e.method, e.outline, e.accuracyM)
+        val version = OutlineVersion((existing?.versions?.size ?: 0) + 1, atMs, e.method, e.outline, e.accuracyM, e.fromWalkId)
         return existing?.copy(versions = existing.versions + version)
             ?: Area(e.areaId, "Area ${areas.size + 1}", AreaStatus.IDEA, "", listOf(version))
     }

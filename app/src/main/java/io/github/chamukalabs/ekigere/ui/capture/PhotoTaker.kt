@@ -7,14 +7,15 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import io.github.chamukalabs.ekigere.EkigereApp
 import io.github.chamukalabs.ekigere.core.Event
+import io.github.chamukalabs.ekigere.core.HeadingQuality
 import io.github.chamukalabs.ekigere.core.ObservationKind
 import io.github.chamukalabs.ekigere.data.Store
 import io.github.chamukalabs.ekigere.record.FRESH_FIX_MS
+import java.io.File
+import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import java.io.File
-import java.util.concurrent.Executors
 
 private const val MIN_FREE_BYTES = 40L * 1024 * 1024
 private const val BEST_JPEG = 100
@@ -47,8 +48,11 @@ class PhotoTaker(private val app: EkigereApp) {
     private val _failure = MutableStateFlow<String?>(null)
     val failure: StateFlow<String?> = _failure
 
-    /** Position and heading are taken now, at the press, not when the file lands. */
-    fun shoot(displayRotation: Int?, heading: Float?) {
+    /**
+     * Position is taken now, at the press. The direction is read again when the camera really takes the picture,
+     * up to a second later: a device still turning would otherwise keep the direction it had before.
+     */
+    fun shoot(displayRotation: Int?, photoSetId: String? = null, overlap: Float? = null) {
         if (app.store.mediaDir.usableSpace < MIN_FREE_BYTES) {
             _failure.value = PHOTO_STORAGE_FULL
             return
@@ -61,8 +65,11 @@ class PhotoTaker(private val app: EkigereApp) {
             walkId = app.store.state.value.openWalk?.id,
             kind = ObservationKind.PHOTO,
             position = fix?.position(),
-            headingDeg = heading,
+            headingDeg = app.compass.heading.value,
             file = "$id.jpg",
+            headingQuality = app.compass.quality.value,
+            photoSetId = photoSetId,
+            overlap = overlap,
         )
         val part = app.store.mediaFile("$id.jpg.part")
         val metadata = ImageCapture.Metadata().apply { location = fix?.location }
@@ -72,7 +79,12 @@ class PhotoTaker(private val app: EkigereApp) {
         capture.takePicture(options, SAVER, Saved(observed, part))
     }
 
-    private inner class Saved(private val observed: Event.Observed, private val part: File) : ImageCapture.OnImageSavedCallback {
+    private inner class Saved(private var observed: Event.Observed, private val part: File) : ImageCapture.OnImageSavedCallback {
+        override fun onCaptureStarted() {
+            val quality = maxOf(app.compass.quality.value, observed.headingQuality ?: HeadingQuality.UNSURE)
+            observed = observed.copy(headingDeg = app.compass.heading.value, headingQuality = quality)
+        }
+
         override fun onImageSaved(output: ImageCapture.OutputFileResults) {
             val final = app.store.mediaFile(observed.file!!)
             if (!part.renameTo(final)) {

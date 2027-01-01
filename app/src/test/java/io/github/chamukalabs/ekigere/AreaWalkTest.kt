@@ -70,7 +70,7 @@ class AreaWalkTest {
     }
 
     @Test fun cornersAreKeptExactlyEvenWhenNearlyStraight() {
-        val nearlyStraight = LatLon(0.5 + 0.00001, 0.7 + step)
+        val nearlyStraight = LatLon(0.5 + 0.000005, 0.7 + step)
         val draft = AreaDraft("p", OutlineMethod.WALKED)
             .withFix(fix(corners[0]))
             .withCorner(fix(nearlyStraight))!!

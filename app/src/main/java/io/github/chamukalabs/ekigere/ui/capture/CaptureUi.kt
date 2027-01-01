@@ -81,11 +81,17 @@ fun BigButton(
     val colors = if (container == null) {
         ButtonDefaults.buttonColors()
     } else {
-        ButtonDefaults.buttonColors(containerColor = container, contentColor = LandColors.PAPER)
+        ButtonDefaults.buttonColors(containerColor = container, contentColor = if (container == LandColors.INK) LandColors.PAPER else LandColors.INK)
     }
     Button(onClick, modifier.defaultMinSize(minHeight = TOUCH), enabled = enabled, colors = colors) {
         Text(text, fontSize = BODY, fontWeight = FontWeight.Bold)
     }
+}
+
+/** One of a few choices; the chosen one is filled. */
+@Composable
+fun Choice(text: String, chosen: Boolean, onClick: () -> Unit) {
+    if (chosen) BigButton(text, onClick, container = LandColors.BRAND_BLUE) else QuietButton(text, onClick)
 }
 
 @Composable

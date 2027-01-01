@@ -37,9 +37,11 @@ class ExportData(
     val track: (String) -> Iterable<TrackPoint>,
     /** Null when the file is missing on the phone. */
     val openMedia: (String) -> InputStream?,
+    /** Names this device in an Ekifo batch, without saying what or whose it is. */
+    val sourceKey: String,
 )
 
-private const val TEXT_FILES = 9
+private const val TEXT_FILES = 12
 private const val COPY_BUFFER_BYTES = 64 * 1024
 private const val MEDIA_DIR = "media"
 
@@ -62,6 +64,12 @@ fun runExport(data: ExportData, sink: ExportSink, folder: String, onProgress: (d
         sink.writeText("land.kml") { KmlWriter.write(it, data.state, data.track) }
         step()
         sink.writeText("observations.csv") { CsvWriter.writeObservations(it, data.state) }
+        step()
+        sink.writeText("measurements.csv") { CsvWriter.writeMeasurements(it, data.state) }
+        step()
+        sink.writeText("photo-sets.csv") { CsvWriter.writePhotoSets(it, data.state) }
+        step()
+        sink.writeText("ekifo.ndjson") { EkifoWriter(data.state, data.events, data.sourceKey, data.nowMs).write(it) }
         step()
         var trackPoints = 0
         sink.writeText("track.csv") { trackPoints = CsvWriter.writeTrack(it, data.state, data.track) }

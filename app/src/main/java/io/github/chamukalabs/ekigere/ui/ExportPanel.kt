@@ -5,12 +5,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.EkigereApp
+import io.github.chamukalabs.ekigere.core.Zone
 import io.github.chamukalabs.ekigere.export.ExportResult
 import io.github.chamukalabs.ekigere.export.exportAll
 import io.github.chamukalabs.ekigere.ui.capture.BigButton
@@ -56,9 +61,30 @@ fun ExportPanel(app: EkigereApp, onClose: () -> Unit) {
         }
         Text(text, style = MaterialTheme.typography.titleLarge)
         if (state is ExportState.Running) LinearProgressIndicator()
+        ZoneChoice(app)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             BigButton("Export", app.exportJob::start, enabled = state !is ExportState.Running)
             QuietButton("Close", onClose)
         }
+    }
+}
+
+/** A device often has the wrong zone, and then every time in the export is hours off. */
+@Composable
+private fun ZoneChoice(app: EkigereApp) {
+    var editing by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf(Zone.id) }
+    var unknown by remember { mutableStateOf(false) }
+    if (!editing) {
+        Text("Times are shown for ${Zone.id}.", style = MaterialTheme.typography.titleLarge)
+        QuietButton("Change time zone", { editing = true })
+        return
+    }
+    OutlinedTextField(
+        name, { name = it; unknown = false }, label = { Text("Region and city, such as Africa/Nairobi") }, singleLine = true, isError = unknown,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        BigButton("Save", { if (app.settings.chooseZone(name.trim())) editing = false else unknown = true })
+        QuietButton("Use the device's zone", { app.settings.chooseZone(null); name = Zone.id; editing = false })
     }
 }

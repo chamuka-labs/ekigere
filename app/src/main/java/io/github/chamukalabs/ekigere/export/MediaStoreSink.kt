@@ -5,10 +5,11 @@ import android.content.ContentValues
 import android.net.Uri
 import android.provider.MediaStore
 import io.github.chamukalabs.ekigere.EkigereApp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import io.github.chamukalabs.ekigere.core.LandState
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val ROOT = "Documents/Ekigere"
 private const val SAME_MINUTE_LIMIT = 100
@@ -69,12 +70,13 @@ suspend fun exportAll(app: EkigereApp, onProgress: (done: Int, total: Int) -> Un
         val now = System.currentTimeMillis()
         val events = app.store.events()
         val data = ExportData(
-            state = io.github.chamukalabs.ekigere.core.LandState.of(events),
+            state = LandState.of(events),
             events = events,
             appVersion = appVersionOf(app),
             nowMs = now,
             track = app.store::track,
             openMedia = { name -> app.store.mediaFile(name).takeIf { it.isFile }?.inputStream() },
+            sourceKey = app.settings.sourceKey,
         )
         val folder = MediaStoreSink.freeFolder(app.contentResolver, Fmt.folderStamp(now))
         runExport(data, MediaStoreSink(app.contentResolver, folder), "Documents/Ekigere/$folder", onProgress)
