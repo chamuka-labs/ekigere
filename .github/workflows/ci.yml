@@ -48,4 +48,4 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
       - name: Speech library
         run: tools/models/fetch_sherpa_aar.sh
-      - run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug

@@ -136,7 +136,7 @@ private fun VersionRow(v: OutlineVersion, isCurrent: Boolean, isShown: Boolean, 
 /** Name, status and note. Saving records a AreaDescribed, so earlier descriptions stay in the history. */
 @Composable
 internal fun DescribeForm(app: EkigereApp, areaId: String, onSaved: () -> Unit) {
-    val area: Area? = app.store.state.value.areas[areaId]
+    val area: Area? = remember(areaId) { app.store.state.value.areas[areaId] }
     var name by remember(areaId) { mutableStateOf(area?.name.orEmpty()) }
     var status by remember(areaId) { mutableStateOf(area?.status ?: AreaStatus.IDEA) }
     var note by remember(areaId) { mutableStateOf(area?.note.orEmpty()) }
