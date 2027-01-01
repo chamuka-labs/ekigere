@@ -157,7 +157,7 @@ private fun Rail(app: EkigereApp, panel: Panel, height: Dp, onCamera: () -> Unit
             Column(Modifier.padding(top = Space.M), verticalArrangement = Arrangement.spacedBy(Space.S)) {
                 HorizontalDivider(color = LandColors.LINE)
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
-                    Tile("Areas", Icons.AREA, { open(Panel.Places) }, Modifier.weight(1f), on = panel is Panel.Places || panel is Panel.Area || panel is Panel.Outline)
+                    Tile("Areas", Icons.AREA, { open(Panel.Places) }, Modifier.weight(1f), on = panel is Panel.Places || panel is Panel.Area || panel is Panel.PhotoSet || outlining)
                     Tile("Review", Icons.CHECK, onReview, Modifier.weight(1f), enabled = !walking && !outlining)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
