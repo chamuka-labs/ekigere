@@ -1,0 +1,42 @@
+name: Main alarm
+
+# A failed run on main belongs to nobody, so nobody is told. This opens one issue per workflow when its newest
+# run on main failed, and closes it when it passes again. It polls, because reacting to another run would
+# give a write token to something a pull request can influence.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: main-alarm
+  cancel-in-progress: false
+jobs:
+  alarm:
+    name: Tell someone when main is red
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # list runs
+      issues: write # open and close the alarm
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Open or close an issue per workflow
+        run: |
+          gh label create main-red --color B60205 --description "A workflow failed on main" 2>/dev/null || true
+          for file in ci.yml release.yml; do
+            run=$(gh run list --workflow "$file" --branch main --limit 20 --json conclusion,url,workflowName \
+              --jq '[.[] | select(.conclusion == "success" or .conclusion == "failure")][0] // empty')
+            [ -n "$run" ] || { echo "$file: no finished run"; continue; }
+            title="main is red: $(jq -r .workflowName <<< "$run")"
+            url=$(jq -r .url <<< "$run")
+            number=$(gh issue list --label main-red --state open --json number,title | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
+            if [ "$(jq -r .conclusion <<< "$run")" = failure ]; then
+              [ -n "$number" ] || gh issue create --title "$title" --label main-red --body "$url failed. This issue closes itself when the workflow passes on main."
+            elif [ -n "$number" ]; then
+              gh issue close "$number" --comment "Passing again: $url"
+            fi
+          done

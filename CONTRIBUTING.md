@@ -22,6 +22,7 @@ Test data is invented. Made-up places sit in the sea near latitude 0, longitude 
 | --- | --- |
 | `pre-commit`, `commit-msg`, `pre-push` | `scripts/personal-data-scan.sh` with the public baseline and your private list |
 | CI | the baseline on all files and new commits, gitleaks, and the guard's own tests |
+| CI, workflows | actionlint and zizmor on the workflows, and the tests of the signing scripts |
 | CI, private list | each pull request against the maintainers' list, run from `main` so a pull request cannot change it |
 
 The checks cannot recognise a name that is on no list. Read your own diff before you push.
@@ -32,6 +33,15 @@ If something private was pushed, tell a maintainer at once through the Security 
 1. Branch from `main` and make one focused change with its tests.
 2. Run `./gradlew :app:testDebugUnitTest :app:assembleDebug`.
 3. Open a pull request that says what changed, why, and how you checked it.
+
+## Releases
+Every change on `main` is built, signed and published as a pre-release by `release.yml`. The build has no access to the key, and the job that holds the key runs no build code. After a build was tried in the field, a maintainer runs the **Promote** workflow with its tag, and that same file becomes the stable release. To start a new version, change `ekigere.version` in `gradle.properties`.
+
+The app has no network, so a device is updated over USB:
+```bash
+scripts/install-release.sh --serial SERIAL            # the stable release; --newest for the last build of main
+```
+It checks the checksum, where GitHub built the file and the signing key before it installs.
 
 Stored event names (`@SerialName` in `core/Model.kt`) never change, because old records must always open. New fields need a default.
 

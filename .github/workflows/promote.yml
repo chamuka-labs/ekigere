@@ -1,0 +1,48 @@
+name: Promote
+
+# Makes one build of main the stable release, after someone has used it in the field. It changes no file:
+# the APK that was tried is the APK that becomes stable.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to make stable, for example v0.2.0-main.7"
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: promote
+  cancel-in-progress: false
+jobs:
+  promote:
+    name: Check and make stable
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # edit the release
+      attestations: read # check where it was built
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Tag has the right form
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-main\.[0-9]+$ ]] || { echo "bad tag" >&2; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: It was built from main
+        run: |
+          sha=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          git merge-base --is-ancestor "$sha" origin/main || { echo "$TAG is not on main" >&2; exit 1; }
+      - name: Checksum, origin and key
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          gh release download "$TAG" --dir dl --pattern ekigere.apk --pattern ekigere.apk.sha256
+          (cd dl && sha256sum --check --strict ekigere.apk.sha256)
+          gh attestation verify dl/ekigere.apk -R "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/release.yml"
+          bash scripts/release/check-apk.sh dl/ekigere.apk "${TAG#v}"
+      - name: Make it stable
+        run: gh release edit "$TAG" --prerelease=false --latest
