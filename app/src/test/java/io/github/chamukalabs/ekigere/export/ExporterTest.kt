@@ -52,6 +52,7 @@ class ExporterTest {
         val sha = MessageDigest.getInstance("SHA-256").digest(photoBytes).joinToString("") { "%02x".format(it) }
         assertTrue(sink.text("media/manifest.csv").contains("media/p1.jpg,200000,$sha,ok"))
         assertTrue(sink.text("media/manifest.csv").contains("media/p2.jpg,,,missing"))
+        assertTrue(sink.text("ekifo.ndjson").contains("\"value\":\"$sha\""))
         assertEquals(progress.last().second, progress.last().first)
         assertEquals((1..progress.size).toList(), progress.map { it.first })
     }
