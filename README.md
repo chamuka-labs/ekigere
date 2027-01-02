@@ -2,7 +2,7 @@
 
 Ekigere (Luganda: footstep) records a real place by walking it. An offline Android app keeps the track, photos with position and direction, voice notes, markers, outlines and measurements, and exports them to open formats. Use it for a farm, a building, a home or any other project where you need to know what is there before you change it. It is a Chamuka Labs project and can feed [Ekifo](https://github.com/chamuka-labs/ekifo).
 
-**The app has no network permission.** Data leaves the device only through an export you start.
+**Your records stay on the device.** They leave it only through an export you start. The app uses the network for one thing: when you press "Check for updates" it asks GitHub for a newer version, and sends nothing about you, the device or your records. One file does this (`update/GitHub.kt`), and Android is told to trust no other server (`res/xml/network.xml`).
 
 It gives reconnaissance, not a survey and not a legal boundary.
 
@@ -16,6 +16,8 @@ It gives reconnaissance, not a survey and not a legal boundary.
 
 ## Install
 Download `ekigere.apk` from [Releases](https://github.com/chamuka-labs/ekigere/releases) and install it on an arm64 device with Android 10 or later. `gh attestation verify ekigere.apk -R chamuka-labs/ekigere` shows that it was built here from this code. Builds marked pre-release have not been tried in the field yet.
+
+After that the app updates itself: Settings, Check for updates. It checks the file and its signing key, and Android asks you before it installs. Turn on "Also offer test builds" to get pre-releases.
 
 ## Build
 You need JDK 17 or later and the Android SDK.
@@ -39,7 +41,7 @@ adb push models-out/. $F/models/          # photo tags and speech
 Land packs hold real positions. They are ignored by git and must stay out of it.
 
 ## Device settings
-Allow location all the time, camera and microphone. Some makers stop apps with the screen off: on a Huawei device open Optimizer, App launch, set Ekigere to manual and turn on all three switches.
+Allow location all the time, camera and microphone. Some makers stop apps with the screen off: on a Huawei device search the settings for Launch manager (App launch on some), set Ekigere to manual and turn on all three switches.
 
 ## License
 MIT, see [LICENSE](LICENSE) and [NOTICE](NOTICE).

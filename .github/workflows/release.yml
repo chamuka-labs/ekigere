@@ -16,7 +16,7 @@ concurrency:
   group: release
   cancel-in-progress: false
 env:
-  # The first builds were installed by hand as version code 1.
+  # The first builds were installed by hand as version code 1. The updater knows this number too (Releases.kt).
   CODE_OFFSET: "100"
 jobs:
   build:
@@ -103,7 +103,7 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
           bash scripts/release/sign.sh --out out in/ekigere-unsigned.apk
-      - name: Right key, right app, no network, not a debug build
+      - name: Right key, right app, no new permissions, not a debug build
         id: check
         env:
           VERSION: ${{ needs.build.outputs.version }}

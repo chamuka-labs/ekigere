@@ -109,6 +109,7 @@ class RecordingService : Service() {
 
     companion object {
         fun startWalk(app: EkigereApp) {
+            app.updates.standDown()
             if (app.store.state.value.openWalk == null) {
                 app.store.record(Event.WalkStarted(Store.newId(), "${Build.MANUFACTURER} ${Build.MODEL}"))
             }

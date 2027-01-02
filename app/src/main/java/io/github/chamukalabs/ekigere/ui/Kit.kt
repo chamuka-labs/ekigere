@@ -26,6 +26,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -228,4 +231,18 @@ fun Confirm(question: String, yes: String, onYes: () -> Unit, no: String = "Go b
         confirmButton = { MainButton(yes, { onDismiss(); onYes() }) },
         dismissButton = { PlainButton(no, onDismiss) },
     )
+}
+
+@Composable
+fun CheckRow(text: String, done: Boolean, enabled: Boolean = true, detail: String? = null, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = TOUCH_STILL).toggleable(done, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.M),
+    ) {
+        Checkbox(done, null, enabled = enabled)
+        Column {
+            Text(text, style = Type.BODY)
+            detail?.let { Text(it, style = Type.DETAIL) }
+        }
+    }
 }
