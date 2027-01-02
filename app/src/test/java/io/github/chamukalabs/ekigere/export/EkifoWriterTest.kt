@@ -115,6 +115,31 @@ class EkifoWriterTest {
         assertTrue(after.getValue("record_rev").jsonPrimitive.long > before.getValue("record_rev").jsonPrimitive.long)
     }
 
+    private fun JsonObject.structure(name: String) = getValue("payload").jsonObject.getValue("structure").jsonObject.text(name)
+
+    private fun JsonObject.revision() = getValue("record_rev").jsonPrimitive.long
+
+    @Test fun aPlannedAreaIsNotSentAsSomethingThatExists() {
+        val place = arrayOf(outline("a", SQUARE_CCW), marker("m", MarkerType.GATE, "GATE-01", pos(0.5001, 0.7001)))
+        fun described(status: AreaStatus) = Event.AreaDescribed("a", "Shed", status)
+        val keys = listOf("geo.outline/a", "geo.area/a", "link.contains/m")
+
+        val unsaid = lines(*place)
+        val plan = lines(*place, described(AreaStatus.PLANNED))
+        val built = lines(*place, described(AreaStatus.PLANNED), described(AreaStatus.BUILT))
+        keys.forEach { key ->
+            assertTrue(key, unsaid.record(key)!!.structure("epistemic_kind") != "intended")
+            assertEquals(key, "intended", plan.record(key)!!.structure("epistemic_kind"))
+            assertTrue(key, built.record(key)!!.structure("epistemic_kind") != "intended")
+            assertTrue("$key must be newer", plan.record(key)!!.revision() > unsaid.record(key)!!.revision())
+            assertTrue("$key must be newer", built.record(key)!!.revision() > plan.record(key)!!.revision())
+        }
+        assertEquals("reported", plan.record("place.status/a")!!.structure("epistemic_kind"))
+        // A new name leaves the outline alone.
+        val renamed = lines(*place, described(AreaStatus.PLANNED), Event.AreaDescribed("a", "Store", AreaStatus.PLANNED))
+        assertEquals(plan.record("geo.outline/a")!!.revision(), renamed.record("geo.outline/a")!!.revision())
+    }
+
     @Test fun anUnchangedRecordIsTheSameAndAChangedOneHasANewRevision() {
         fun byKey(all: List<JsonObject>) = all.associate { it.text("record_key") to (it.getValue("record_rev").jsonPrimitive.long to it.text("content_hash")) }
         val before = byKey(lines(*base))

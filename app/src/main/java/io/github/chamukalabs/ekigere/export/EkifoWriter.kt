@@ -1,6 +1,7 @@
 package io.github.chamukalabs.ekigere.export
 
 import io.github.chamukalabs.ekigere.core.Area
+import io.github.chamukalabs.ekigere.core.AreaStatus
 import io.github.chamukalabs.ekigere.core.Event
 import io.github.chamukalabs.ekigere.core.LandState
 import io.github.chamukalabs.ekigere.core.LatLon
@@ -28,7 +29,7 @@ private const val ARTIFACT = "artifact.record"
 /** Stands for the whole set of records on this device. */
 private const val RECORDS = "records"
 /** Raise it when the same events are written differently: Ekifo refuses new content under an old revision. */
-private const val WRITER_REVISION = 1L
+private const val WRITER_REVISION = 2L
 private const val REVISIONS_PER_EVENT = 1000L
 private const val RANDOM_BITS = 0x0FFFL
 private const val VERSION_7 = 0x7000L
@@ -39,6 +40,8 @@ private const val VARIANT_MASK = 0x3FFFFFFFFFFFFFFFL
  * One batch of `ekifo.ingest.v0` records for Ekifo (github.com/chamuka-labs/ekifo): areas and markers are places,
  * photos and voice notes are records that refer to them. It lists everything, so Ekifo retracts what was removed here.
  * Of what a model suggested, only what the owner accepted or corrected goes in.
+ * An area marked Planned does not exist yet, so its outline and the links to it go as `intended`, which Ekifo keeps
+ * out of what is there now. Idea is what every new area starts as, so it says nothing either way.
  * Ekifo has no agreed form for shapes yet: outlines go in as `geo.outline`, a GeoJSON polygon.
  */
 internal class EkifoWriter(
@@ -62,7 +65,10 @@ internal class EkifoWriter(
     private val heard = mutableMapOf<String, Suggestion>()
     private val confirmedTags = mutableMapOf<String, MutableSet<String>>()
 
-    /** Links move when any outline or choice does, so they carry the newest of those. */
+    /** Areas whose latest description says Planned. */
+    private val planned = mutableSetOf<String>()
+
+    /** Links move when any outline, choice or plan does, so they carry the newest of those. */
     private var linksSeq = 0L
 
     init {
@@ -70,7 +76,7 @@ internal class EkifoWriter(
         state.suggestions.values.sortedBy { it.id }.forEach(::confirm)
     }
 
-    private enum class Part { MADE, WORDS, HEARD, TAGGED }
+    private enum class Part { MADE, WORDS, HEARD, TAGGED, PLAN }
 
     private class Change(val rev: Long, val atMs: Long)
 
@@ -100,13 +106,30 @@ internal class EkifoWriter(
             is Event.Observed -> changed(e.id, Part.MADE, recorded)
             is Event.Annotated -> changed(e.observationId, Part.WORDS, recorded)
             is Event.AreaOutlined -> changed(e.areaId, Part.MADE, recorded)
-            is Event.AreaDescribed -> changed(e.areaId, Part.WORDS, recorded)
+            is Event.AreaDescribed -> described(e, recorded)
             is Event.Measured -> changed(e.id, Part.MADE, recorded)
             is Event.PhotoSetStarted -> changed(e.id, Part.MADE, recorded)
             is Event.Decided -> decided(e, recorded)
             else -> Unit
         }
         if (recorded.event is Event.AreaOutlined || recorded.event is Event.AreaRemoved || recorded.event is Event.AreaChosen) linksSeq = revision(recorded)
+    }
+
+    /** Calling an area planned, or no longer so, changes what its outline and links claim. */
+    private fun described(e: Event.AreaDescribed, recorded: Recorded) {
+        changed(e.areaId, Part.WORDS, recorded)
+        val isPlanned = e.status == AreaStatus.PLANNED
+        if (isPlanned == (e.areaId in planned)) return
+        if (isPlanned) planned.add(e.areaId) else planned.remove(e.areaId)
+        changes[e.areaId to Part.PLAN] = Change(revision(recorded), recorded.atMs)
+        linksSeq = revision(recorded)
+    }
+
+    /** The outline changes when it is drawn again and when the area starts or stops being a plan. */
+    private fun shapeOf(id: String): Change {
+        val made = changeOf(id, Part.MADE)
+        val plan = changes[id to Part.PLAN]
+        return if (plan != null && plan.rev > made.rev) plan else made
     }
 
     /** Any verdict counts as a change, so that taking an acceptance back is newer than giving it. */
@@ -163,12 +186,18 @@ internal class EkifoWriter(
         if (area.note.isNotBlank()) fact(area.id, area.id, "place.note", area.note, Fact(null, "reported", part = Part.WORDS))
         val drawn = current.method == OutlineMethod.DRAWN
         // A drawn line is somebody's statement, not a reading.
-        val shape = Fact(null, if (drawn) "reported" else "observed", if (drawn) "suspect" else "unrated")
+        val kind = when {
+            area.id in planned -> "intended"
+            drawn -> "reported"
+            else -> "observed"
+        }
+        val shape = Fact(null, kind, if (drawn) "suspect" else "unrated")
         val ring = closedRing(current.outline) ?: return
         val polygon = mapOf("type" to "Polygon", "coordinates" to listOf(ring.map(::pair)))
-        fact(area.id, area.id, "geo.outline", polygon, shape)
+        val changed = shapeOf(area.id)
+        fact(area.id, area.id, "geo.outline", polygon, shape, changed)
         fact(area.id, area.id, "geo.outline_method", current.method.name.lowercase(), Fact(null, "reported"))
-        fact(area.id, area.id, "geo.area", Plain(Fmt.decimal(current.areaM2, 0)), Fact("m2", shape.kind, shape.quality))
+        fact(area.id, area.id, "geo.area", Plain(Fmt.decimal(current.areaM2, 0)), Fact("m2", shape.kind, shape.quality), changed)
         current.accuracyM?.let { fact(area.id, area.id, "geo.accuracy", Plain(Fmt.decimal(it.toDouble(), 1)), Fact("m", "reported")) }
     }
 
@@ -219,8 +248,7 @@ internal class EkifoWriter(
     private fun entity(id: String, kind: String, label: String) =
         line("entity.created", "entity/$id", 1, mapOf("entity_id" to entityId(id), "kind" to kind), mapOf("name" to "$label ${id.take(8)}"))
 
-    private fun fact(ownerId: String, entity: String, property: String, value: Any, fact: Fact) {
-        val change = changeOf(ownerId, fact.part)
+    private fun fact(ownerId: String, entity: String, property: String, value: Any, fact: Fact, change: Change = changeOf(ownerId, fact.part)) {
         val key = "$property/$ownerId"
         val structure = assertion(key, change.rev, fact.kind, fact.quality, change.atMs) +
             mapOf("entity_id" to entityId(entity), "property" to property, "unit" to fact.unit)
@@ -232,7 +260,8 @@ internal class EkifoWriter(
         val made = changeOf(observationId, Part.MADE)
         val seq = maxOf(linksSeq, made.rev)
         val key = "link.$predicate/$observationId"
-        val structure = assertion(key, seq, "reported", "unrated", made.atMs) +
+        val kind = if (subject in planned || target in planned) "intended" else "reported"
+        val structure = assertion(key, seq, kind, "unrated", made.atMs) +
             mapOf("subject_id" to entityId(subject), "predicate" to predicate, "object_id" to entityId(target))
         line("relation.added", key, seq, structure, emptyMap<String, Any>())
     }

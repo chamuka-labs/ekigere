@@ -15,6 +15,8 @@ It needs only Python, uses no network and writes nothing. It lists each walk wit
 
 To bring records back onto a replacement device: copy the export folder to it, open Export, then **Check or restore an export**. Checking changes nothing and says how the export differs from what the device holds. Restoring works only on a device with no records, so nothing can be overwritten. The restored device takes over the old one's name in Ekifo batches, so stop recording on the old one.
 
+To send a proposal to Ekifo as a proposal, mark its area **Planned**. Its outline and the items linked to it then arrive as plans, which Ekifo keeps out of what exists. An area left as Idea, the starting value, is sent like any other.
+
 An export made with "Include photos and voice notes" off is small enough to send, and marks each file `withheld`, which is not the same as `missing`. It is not a full copy.
 
 ## Rules the code keeps
