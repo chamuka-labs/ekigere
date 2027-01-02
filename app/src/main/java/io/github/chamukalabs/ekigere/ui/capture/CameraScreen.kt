@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,11 +31,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -48,13 +47,19 @@ import io.github.chamukalabs.ekigere.EkigereApp
 import io.github.chamukalabs.ekigere.core.HeadingQuality
 import io.github.chamukalabs.ekigere.record.Compass
 import io.github.chamukalabs.ekigere.record.FRESH_FIX_MS
+import io.github.chamukalabs.ekigere.ui.CORNER
+import io.github.chamukalabs.ekigere.ui.Icons
 import io.github.chamukalabs.ekigere.ui.LandColors
+import io.github.chamukalabs.ekigere.ui.MainButton
+import io.github.chamukalabs.ekigere.ui.Space
+import io.github.chamukalabs.ekigere.ui.Type
 import kotlinx.coroutines.delay
 
 private const val OVERLAY_ALPHA = 0.7f
 private const val TICK_MS = 1_000L
 private const val MS_PER_SECOND = 1_000L
 private val EDGE = 24.dp
+private val SHUTTER = 112.dp
 const val CAMERA_IN_USE = "The camera is in use by another app. Close it and try again."
 const val CAMERA_FAILED = "The camera could not open. Close this screen and try again."
 const val CAMERA_DENIED = "Camera permission is off. Allow it in Settings."
@@ -100,7 +105,8 @@ fun CameraScreen(app: EkigereApp, compass: Compass, onClose: () -> Unit, keys: C
     }
 
     guide?.let { SetGuideLoop(it, previewView) }
-    Box(Modifier.fillMaxSize().background(LandColors.INK)) {
+    // Empty input, so a tap beside the shutter never reaches the buttons under this screen.
+    Box(Modifier.fillMaxSize().background(LandColors.INK).pointerInput(Unit) {}) {
         AndroidView({ previewView }, Modifier.fillMaxSize())
         Column(Modifier.align(Alignment.TopCenter).padding(EDGE), horizontalAlignment = Alignment.CenterHorizontally) {
             StatusPanel(app, compass, heading, cameraError ?: taker.failure.collectAsStateWithLifecycle().value)
@@ -165,14 +171,10 @@ private fun StatusPanel(app: EkigereApp, compass: Compass, heading: Float?, fail
         }
     }
     val current = remember(now, fix) { fix?.takeIf { it.ageMs() <= FRESH_FIX_MS } }
-    val lines = buildList {
+    val position = current?.let { "GPS within %.0f m, %d s old".format(it.location.accuracy, it.ageMs() / MS_PER_SECOND) }
+    val warnings = buildList {
         failure?.let { add(it) }
-        if (current == null) {
-            add(NO_FIX_PHOTO)
-        } else {
-            add("GPS within %.0f m, %d s old".format(current.location.accuracy, current.ageMs() / MS_PER_SECOND))
-        }
-        add(headingText(heading))
+        if (position == null) add(NO_FIX_PHOTO)
         when (quality) {
             HeadingQuality.STEADY -> Unit
             HeadingQuality.TURNING -> add("Hold still, the direction is settling.")
@@ -180,10 +182,11 @@ private fun StatusPanel(app: EkigereApp, compass: Compass, heading: Float?, fail
         }
     }
     Column(
-        Modifier.background(LandColors.INK.copy(alpha = OVERLAY_ALPHA), RoundedCornerShape(12.dp)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.background(LandColors.INK.copy(alpha = OVERLAY_ALPHA), CORNER).padding(horizontal = Space.L, vertical = Space.M),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        lines.forEach { Text(it, color = LandColors.PAPER, fontSize = BODY, fontWeight = FontWeight.Bold) }
+        warnings.forEach { Text(it, style = Type.STRONG.copy(color = LandColors.PAPER)) }
+        Text(listOfNotNull(position, headingText(heading)).joinToString(". "), style = Type.BODY.copy(color = LandColors.PAPER))
     }
 }
 
@@ -191,7 +194,7 @@ private fun StatusPanel(app: EkigereApp, compass: Compass, heading: Float?, fail
 private fun Shutter(onShoot: () -> Unit, modifier: Modifier) {
     Box(
         modifier
-            .size(BIG_TOUCH)
+            .size(SHUTTER)
             .clip(CircleShape)
             .background(LandColors.PAPER)
             .border(8.dp, LandColors.MUTED, CircleShape)
@@ -208,13 +211,13 @@ private fun CloseButton(taker: PhotoTaker, onClose: () -> Unit, modifier: Modifi
     LaunchedEffect(closing, pending) { if (closing && pending == 0) onClose() }
     val label = if (closing && pending > 0) "Saving $pending photos" else "Close"
     BackHandler { closing = true }
-    BigButton(label, { closing = true }, modifier, container = LandColors.INK)
+    MainButton(label, { closing = true }, modifier, Icons.CLOSE)
 }
 
 @Composable
 private fun Notice(text: String, onClose: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(48.dp), verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically)) {
-        Text(text, fontSize = TITLE, fontWeight = FontWeight.Bold)
-        BigButton("Close", onClose)
+    Column(Modifier.fillMaxSize().padding(48.dp), verticalArrangement = Arrangement.spacedBy(Space.L, Alignment.CenterVertically)) {
+        Text(text, style = Type.TITLE)
+        MainButton("Close", onClose)
     }
 }

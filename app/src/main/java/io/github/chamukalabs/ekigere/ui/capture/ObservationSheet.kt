@@ -3,15 +3,9 @@ package io.github.chamukalabs.ekigere.ui.capture
 import android.graphics.Bitmap
 import android.media.MediaPlayer
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,8 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.EkigereApp
@@ -35,7 +27,17 @@ import io.github.chamukalabs.ekigere.core.MarkerType
 import io.github.chamukalabs.ekigere.core.Observation
 import io.github.chamukalabs.ekigere.core.ObservationKind
 import io.github.chamukalabs.ekigere.core.areaOf
-import io.github.chamukalabs.ekigere.ui.LandColors
+import io.github.chamukalabs.ekigere.ui.Choices
+import io.github.chamukalabs.ekigere.ui.Confirm
+import io.github.chamukalabs.ekigere.ui.Field
+import io.github.chamukalabs.ekigere.ui.Icons
+import io.github.chamukalabs.ekigere.ui.ListRow
+import io.github.chamukalabs.ekigere.ui.MainButton
+import io.github.chamukalabs.ekigere.ui.PlainButton
+import io.github.chamukalabs.ekigere.ui.Section
+import io.github.chamukalabs.ekigere.ui.Sheet
+import io.github.chamukalabs.ekigere.ui.Space
+import io.github.chamukalabs.ekigere.ui.Type
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,33 +51,23 @@ fun ObservationSheet(app: EkigereApp, observationId: String, onClose: () -> Unit
     val state by app.store.state.collectAsStateWithLifecycle()
     val observation = state.observations[observationId]
     if (observation == null) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("This observation was removed.", fontSize = BODY)
-            BigButton("Close", onClose)
-        }
+        Sheet("Removed", onClose) { Text("This observation was removed.", style = Type.BODY) }
         return
     }
     val file = observation.file?.let(app.store::mediaFile)
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(title(observation), fontSize = TITLE, fontWeight = FontWeight.Bold)
+    Sheet(title(observation), onClose, localTime(observation.atMs)) {
         when (observation.kind) {
             ObservationKind.PHOTO -> file?.let { Photo(it) }
             ObservationKind.VOICE -> file?.let { Playback(it) }
             ObservationKind.MARKER -> Unit
         }
-        Text(positionText(observation.position), fontSize = BODY)
-        Text(localTime(observation.atMs), fontSize = BODY)
-        if (observation.kind != ObservationKind.MARKER) Text(headingText(observation.headingDeg) + observation.headingQuality?.takeIf { it != HeadingQuality.STEADY }?.let { ", ${it.label}" }.orEmpty(), fontSize = BODY)
-        AreaOf(app, state, observation)
+        Text(positionText(observation.position), style = Type.DETAIL)
+        if (observation.kind != ObservationKind.MARKER) Text(headingText(observation.headingDeg) + observation.headingQuality?.takeIf { it != HeadingQuality.STEADY }?.let { ", ${it.label}" }.orEmpty(), style = Type.DETAIL)
         NoteEditor(app, observation)
+        Section("What it shows")
         TagChips(app, observation)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BigButton("Close", onClose)
-            RemoveButton(app, observation.id, onClose)
-        }
+        AreaOf(app, state, observation)
+        RemoveButton(app, observation.id, onClose)
     }
 }
 
@@ -91,17 +83,16 @@ private fun AreaOf(app: EkigereApp, state: LandState, observation: Observation) 
     if (state.areas.isEmpty()) return
     var choosing by remember(observation.id) { mutableStateOf(false) }
     val link = state.areaOf(observation)
-    Text(link?.let { "Belongs to ${it.area.name}: ${it.reason.label}." } ?: "Belongs to no area.", fontSize = BODY)
+    Section("Area")
     if (!choosing) {
-        QuietButton("Change area", { choosing = true })
+        ListRow(link?.area?.name ?: "No area", link?.reason?.label, { choosing = true }, icon = Icons.AREA, trailing = Icons.EDIT)
         return
     }
-    val choose: (String?) -> Unit = {
+    val current = link?.area?.id
+    Choices(state.areas.keys.toList() + null, current, { id -> id?.let { state.areas[it]?.name } ?: "No area" }) {
         app.store.record(Event.AreaChosen(observation.id, it))
         choosing = false
     }
-    state.areas.values.forEach { area -> Choice(area.name, area.id == link?.area?.id) { choose(area.id) } }
-    Choice("No area", link == null) { choose(null) }
 }
 
 @Composable
@@ -111,7 +102,7 @@ private fun Photo(file: File) {
     }
     val image = bitmap
     if (image == null) {
-        Text(if (file.exists()) "Loading photo" else "The photo file is missing.", fontSize = BODY)
+        Text(if (file.exists()) "Loading photo" else "The photo file is missing.", style = Type.BODY)
         return
     }
     Image(
@@ -138,25 +129,19 @@ private fun Playback(file: File) {
         onDispose { player.release() }
     }
     problem?.let {
-        Text(it, fontSize = BODY)
+        Text(it, style = Type.BODY)
         return
     }
-    BigButton(if (playing) "Pause" else "Play ${clock(durationMs)}", {
+    MainButton(if (playing) "Pause" else "Play ${clock(durationMs)}", {
         if (playing) player.pause() else player.start()
         playing = !playing
-    })
+    }, Modifier.fillMaxWidth(), if (playing) Icons.STOP else Icons.START)
 }
 
 @Composable
 private fun NoteEditor(app: EkigereApp, observation: Observation) {
     var draft by remember(observation.id) { mutableStateOf(observation.note) }
-    OutlinedTextField(
-        value = draft,
-        onValueChange = { draft = it },
-        label = { Text("Note", fontSize = BODY) },
-        textStyle = TextStyle(fontSize = BODY),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    Field(draft, { draft = it }, "Note", lines = true)
     DisposableEffect(observation.id) {
         onDispose {
             val stored = app.store.state.value.observations[observation.id]
@@ -164,20 +149,16 @@ private fun NoteEditor(app: EkigereApp, observation: Observation) {
         }
     }
     if (draft != observation.note) {
-        BigButton("Save note", { app.store.record(Event.Annotated(observation.id, draft, observation.tags)) })
+        MainButton("Save note", { app.store.record(Event.Annotated(observation.id, draft, observation.tags)) }, Modifier.fillMaxWidth())
     }
 }
 
 @Composable
 private fun RemoveButton(app: EkigereApp, id: String, onClose: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
-    if (!confirming) {
-        QuietButton("Remove", { confirming = true })
-        return
-    }
-    BigButton("Yes, remove it", {
+    PlainButton("Remove", { confirming = true }, Modifier.fillMaxWidth().padding(top = Space.M))
+    if (confirming) Confirm("Remove this record from the map and the lists?", "Remove", {
         app.store.record(Event.ObservationRemoved(id))
         onClose()
-    }, container = LandColors.INK)
-    QuietButton("Keep it", { confirming = false })
+    }, "Keep it") { confirming = false }
 }
