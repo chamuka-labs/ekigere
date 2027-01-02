@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts a published release on a device over USB. The app itself has no network, so updates come this way.
+# Puts a published release on a device over USB. An installed app can also update itself, in Settings.
 #   install-release.sh --serial SERIAL [--tag TAG | --newest]
 # Without --tag it takes the latest stable release; --newest takes the newest build of main.
 # Checks the checksum, where GitHub built it, the signing key and the version before installing. When the

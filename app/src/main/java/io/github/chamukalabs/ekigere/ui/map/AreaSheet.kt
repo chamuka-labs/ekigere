@@ -3,9 +3,6 @@ package io.github.chamukalabs.ekigere.ui.map
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -14,9 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.EkigereApp
 import io.github.chamukalabs.ekigere.core.Area
@@ -30,6 +25,7 @@ import io.github.chamukalabs.ekigere.core.ProjectKind
 import io.github.chamukalabs.ekigere.core.Zone
 import io.github.chamukalabs.ekigere.core.measurementsOf
 import io.github.chamukalabs.ekigere.core.observationsIn
+import io.github.chamukalabs.ekigere.ui.CheckRow
 import io.github.chamukalabs.ekigere.ui.Choices
 import io.github.chamukalabs.ekigere.ui.Fact
 import io.github.chamukalabs.ekigere.ui.Field
@@ -42,7 +38,6 @@ import io.github.chamukalabs.ekigere.ui.PlainButton
 import io.github.chamukalabs.ekigere.ui.Section
 import io.github.chamukalabs.ekigere.ui.Sheet
 import io.github.chamukalabs.ekigere.ui.Space
-import io.github.chamukalabs.ekigere.ui.TOUCH_STILL
 import io.github.chamukalabs.ekigere.ui.Type
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -109,15 +104,7 @@ private fun AreaChecklist(app: EkigereApp, state: LandState, area: Area) {
     if (area.project == null) Text("Choose a kind of project under details to get its full list.", style = Type.DETAIL)
     items.forEach { (item, done) ->
         // Items found in the records tick themselves, so they cannot be ticked by hand.
-        val byHand = item.found == null
-        val tick: (Boolean) -> Unit = { app.store.record(Event.Checked(area.id, item.key, it)) }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = TOUCH_STILL).toggleable(done, enabled = byHand, role = Role.Checkbox, onValueChange = tick),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.M),
-        ) {
-            Checkbox(done, null, enabled = byHand)
-            Text(item.label, style = Type.BODY)
-        }
+        CheckRow(item.label, done, enabled = item.found == null) { app.store.record(Event.Checked(area.id, item.key, it)) }
     }
 }
 

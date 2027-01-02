@@ -11,6 +11,8 @@ import io.github.chamukalabs.ekigere.record.Compass
 import io.github.chamukalabs.ekigere.record.Locator
 import io.github.chamukalabs.ekigere.record.VoiceRecorder
 import io.github.chamukalabs.ekigere.ui.ExportJob
+import io.github.chamukalabs.ekigere.ui.ExportState
+import io.github.chamukalabs.ekigere.update.Updates
 import java.io.File
 import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +26,15 @@ class EkigereApp : Application() {
     val voice by lazy { VoiceRecorder(this) { compass.heading.value } }
 
     val exportJob by lazy { ExportJob(this) }
+    val updates by lazy { Updates(this) }
+
+    /** Why the app must not be closed now, or null. */
+    fun busy(): String? = when {
+        store.state.value.openWalk != null -> "End the walk first. Installing closes the app."
+        voice.isRecording -> "Stop the voice note first. Installing closes the app."
+        exportJob.state.value is ExportState.Running -> "Wait for the export to finish. Installing closes the app."
+        else -> null
+    }
 
     /** Filled over USB from the laptop; see tools/landpack. Null while external storage is not mounted. */
     val landPackDir: File? get() = getExternalFilesDir("landpack")
@@ -53,6 +64,7 @@ class EkigereApp : Application() {
         thread(name = "media-repair") {
             voice.repairAll()
             adoptLostPhotos(startedAt)
+            updates.tidy()
         }
     }
 

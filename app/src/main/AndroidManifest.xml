@@ -2,8 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- No network: land positions and photos leave the tablet only through an export the owner makes. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- For updates only, when the owner presses the button. Records leave the device only through an export.
+         update/GitHub.kt is the one file that may use the network, and res/xml/network.xml trusts only GitHub. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -25,6 +27,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:largeHeap="true"
+        android:networkSecurityConfig="@xml/network"
         android:theme="@style/Theme.Ekigere">
         <activity
             android:name=".MainActivity"
@@ -40,6 +43,9 @@
             android:name=".record.RecordingService"
             android:exported="false"
             android:foregroundServiceType="location|microphone" />
+        <receiver
+            android:name=".update.InstallResult"
+            android:exported="false" />
         <!-- ONNX Runtime starts Microsoft telemetry on its own; this app reports to nobody. -->
         <provider
             android:name="ai.onnxruntime.TelemetryInitializer"

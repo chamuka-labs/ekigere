@@ -21,7 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.chamukalabs.ekigere.EkigereApp
 import io.github.chamukalabs.ekigere.core.Zone
 
-/** The time zone, what the device must allow for a long walk, and which version this is. */
+/** What the device must allow for a long walk, the time zone, updates, and which version this is. */
 @Composable
 fun SettingsPanel(app: EkigereApp, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -39,13 +39,14 @@ fun SettingsPanel(app: EkigereApp, onClose: () -> Unit) {
         Section("Long walks")
         ListRow("Location all the time", if (alwaysLocation) "Allowed" else "Not allowed. A walk may stop if Android restarts the app.", { openAppSettings(context) })
         ListRow("Battery", if (unrestricted) "Not limited" else "Limited. Android may stop a walk with the screen off.", { askUnrestricted(context) })
-        Text("Some makers also stop apps by themselves. On a Huawei device search the settings for App launch, set Ekigere to manual and turn on all three switches. The app cannot check this.", style = Type.DETAIL)
+        Text("Some makers also stop apps by themselves. On a Huawei device search the settings for Launch manager or App launch, set Ekigere to manual and turn on all three switches. The app cannot check this.", style = Type.DETAIL)
         Section("Time zone")
         // A change half way would give one export two zones.
         if (exporting) Text("Times are shown for ${Zone.id}. It can be changed when the export is done.", style = Type.BODY) else ZoneChoice(app)
+        UpdatesSection(app)
         Section("About")
         Text("Ekigere ${version(context)}", style = Type.BODY)
-        Text("${count(state.walks.size, "walk")} and ${count(state.observations.size, "record")} on this device. The app has no network access.", style = Type.DETAIL)
+        Text("${count(state.walks.size, "walk")} and ${count(state.observations.size, "record")} on this device. They leave it only through an export.", style = Type.DETAIL)
     }
 }
 

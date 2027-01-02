@@ -37,7 +37,7 @@ If something private was pushed, tell a maintainer at once through the Security 
 ## Releases
 Every change on `main` is built, signed and published as a pre-release by `release.yml`. The build has no access to the key, and the job that holds the key runs no build code. After a build was tried in the field, a maintainer runs the **Promote** workflow with its tag, and that same file becomes the stable release. To start a new version, change `ekigere.version` in `gradle.properties`.
 
-The app has no network, so a device is updated over USB:
+An installed app updates itself in Settings, from version 0.3.0 on. A device can also be updated over USB:
 ```bash
 scripts/install-release.sh --serial SERIAL            # the stable release; --newest for the last build of main
 ```

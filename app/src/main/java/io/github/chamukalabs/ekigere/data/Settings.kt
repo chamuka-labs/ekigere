@@ -6,6 +6,7 @@ import java.util.UUID
 
 private const val FILE = "settings"
 private const val ZONE = "zone"
+private const val TEST_BUILDS = "test_builds"
 private const val SOURCE_KEY = "source_key"
 private const val SOURCE_KEY_CHARS = 12
 
@@ -23,6 +24,11 @@ class Settings(context: Context) {
         store.edit().putString(ZONE, name).apply()
         return true
     }
+
+    /** Whether updates may also be builds nobody has tried in the field. */
+    var testBuilds: Boolean
+        get() = store.getBoolean(TEST_BUILDS, false)
+        set(value) = store.edit().putBoolean(TEST_BUILDS, value).apply()
 
     /** A random name for this installation in exports, so two devices' records are never taken for one. */
     val sourceKey: String by lazy {
