@@ -6,6 +6,17 @@ Ekigere (Luganda: footstep) records a real place by walking it. An offline Andro
 
 It gives reconnaissance, not a survey and not a legal boundary.
 
+## Check and restore an export
+The export is the only second copy of your records, so check it after copying it off the device:
+```bash
+python3 tools/verify/check_export.py <export folder or .zip>     # --json for the whole report
+```
+It needs only Python, uses no network and writes nothing. It lists each walk with its markers, photos and voice notes, the area each is in, transcript state, checksums, GPS accuracy and measurements, and says whether anything is damaged or absent. It prints no positions.
+
+To bring records back onto a replacement device: copy the export folder to it, open Export, then **Check or restore an export**. Checking changes nothing and says how the export differs from what the device holds. Restoring works only on a device with no records, so nothing can be overwritten. The restored device takes over the old one's name in Ekifo batches, so stop recording on the old one.
+
+An export made with "Include photos and voice notes" off is small enough to send, and marks each file `withheld`, which is not the same as `missing`. It is not a full copy.
+
 ## Rules the code keeps
 - Records are only ever added. The database refuses UPDATE and DELETE; a correction is a new event (`core/Model.kt`, `data/Store.kt`).
 - Each GPS point is on disk before the next one. A killed app picks up the open walk by itself.
