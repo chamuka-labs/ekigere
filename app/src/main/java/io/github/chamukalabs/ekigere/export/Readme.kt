@@ -52,6 +52,7 @@ object ReadmeWriter {
             "measurements.csv: lengths measured on the ground. photo-sets.csv: 3D photo sets; observations.csv says which photo is in which.",
             "ekifo.ndjson: one batch for Ekifo. Import it with: ekifo ingest --source <its source_id> ekifo.ndjson",
             "It carries voice note words and photo tags only where you accepted or corrected them.",
+            "An area marked Planned goes in as a plan, so Ekifo does not count it as something that exists.",
             "Ekifo answers smaller_snapshot_needs_review when something was removed or cleared since the last import.",
             "Check that you meant it, then run the same command with --allow-smaller.",
             "It answers stale_snapshot when this export is older than what it holds. Import a newer export instead.",
