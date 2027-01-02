@@ -75,6 +75,7 @@ private sealed interface Panel {
     data class Area(val id: String) : Panel
     data class Observation(val id: String) : Panel
     data object Export : Panel
+    data object Restore : Panel
     data object Settings : Panel
 }
 
@@ -217,7 +218,8 @@ private fun OpenPanel(app: EkigereApp, controller: MapController, panel: Panel, 
         is Panel.Outline -> AreaTools(app, controller, redrawAreaId = panel.redrawId, onDone = { id -> show(id?.let(Panel::Area) ?: Panel.None) })
         is Panel.Area -> AreaSheet(app, panel.id, { show(Panel.Outline(panel.id)) }, { show(Panel.PhotoSet(it)) }, places, close, controller)
         is Panel.Observation -> ObservationSheet(app, panel.id, close)
-        Panel.Export -> ExportPanel(app, close)
+        Panel.Export -> ExportPanel(app, { show(Panel.Restore) }, close)
+        Panel.Restore -> RestorePanel(app, { show(Panel.Export) }, close)
         Panel.Settings -> SettingsPanel(app, close)
     }
 }

@@ -182,6 +182,10 @@ sealed interface Event {
         val method: MeasureMethod,
         val areaId: String? = null,
         val photoSetId: String? = null,
+        /** Give or take, in metres, as the person judged it. Null when not said. */
+        val uncertaintyM: Double? = null,
+        /** Who measured. Null when not said. */
+        val observer: String? = null,
     ) : Event
 
     @Serializable @SerialName("measurement_removed")

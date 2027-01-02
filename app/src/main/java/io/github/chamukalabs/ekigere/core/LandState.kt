@@ -30,6 +30,8 @@ data class Measurement(
     val method: MeasureMethod,
     val areaId: String?,
     val photoSetId: String?,
+    val uncertaintyM: Double? = null,
+    val observer: String? = null,
 )
 
 data class PhotoSet(val id: String, val atMs: Long, val subject: String, val areaId: String?)
@@ -109,7 +111,7 @@ data class LandState(
                 areas = areas.change(e.areaId) { it.copy(checked = if (e.done) it.checked + e.item else it.checked - e.item) },
             )
             is Event.Measured -> copy(
-                measurements = measurements + (e.id to Measurement(e.id, atMs, e.what, e.metres, e.method, e.areaId, e.photoSetId)),
+                measurements = measurements + (e.id to Measurement(e.id, atMs, e.what, e.metres, e.method, e.areaId, e.photoSetId, e.uncertaintyM, e.observer)),
             )
             is Event.MeasurementRemoved -> copy(measurements = measurements - e.measurementId)
             is Event.PhotoSetStarted -> copy(photoSets = photoSets + (e.id to PhotoSet(e.id, atMs, e.subject, e.areaId)))

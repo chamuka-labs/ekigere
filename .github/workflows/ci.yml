@@ -75,3 +75,5 @@ jobs:
       - name: Speech library
         run: tools/models/fetch_sherpa_aar.sh
       - run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+      - name: The laptop checker reads what the app wrote
+        run: python3 tools/verify/test_check_export.py app/build/synthetic-export

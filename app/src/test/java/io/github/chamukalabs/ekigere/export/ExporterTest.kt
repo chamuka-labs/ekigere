@@ -45,7 +45,7 @@ class ExporterTest {
         val expected = listOf(
             "walks.gpx", "land.geojson", "area-versions.geojson", "land.kml", "observations.csv", "track.csv",
             "measurements.csv", "photo-sets.csv", "ekifo.ndjson",
-            "events.jsonl", "media/p1.jpg", "media/manifest.csv", "README.txt",
+            "events.jsonl", "media/p1.jpg", "media/manifest.csv", "README.txt", "export.json",
         )
         assertEquals(expected.sorted(), sink.files.keys.sorted())
         assertTrue(photoBytes.contentEquals(sink.files.getValue("media/p1.jpg")))
@@ -82,7 +82,7 @@ class ExporterTest {
         val sink = MemorySink()
         val result = runExport(data(), sink, "f") { _, _ -> }
         assertTrue(result is ExportResult.Done)
-        assertEquals(12, sink.files.size)
+        assertEquals(13, sink.files.size)
         xml(sink.text("walks.gpx"))
         xml(sink.text("land.kml"))
         assertEquals(0, sink.text("events.jsonl").length)

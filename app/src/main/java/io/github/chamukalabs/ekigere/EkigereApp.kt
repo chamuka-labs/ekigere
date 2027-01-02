@@ -12,6 +12,8 @@ import io.github.chamukalabs.ekigere.record.Locator
 import io.github.chamukalabs.ekigere.record.VoiceRecorder
 import io.github.chamukalabs.ekigere.ui.ExportJob
 import io.github.chamukalabs.ekigere.ui.ExportState
+import io.github.chamukalabs.ekigere.ui.RestoreJob
+import io.github.chamukalabs.ekigere.ui.RestoreState
 import io.github.chamukalabs.ekigere.update.Updates
 import java.io.File
 import kotlin.concurrent.thread
@@ -26,6 +28,7 @@ class EkigereApp : Application() {
     val voice by lazy { VoiceRecorder(this) { compass.heading.value } }
 
     val exportJob by lazy { ExportJob(this) }
+    val restoreJob by lazy { RestoreJob(this) }
     val updates by lazy { Updates(this) }
 
     /** Why the app must not be closed now, or null. */
@@ -33,6 +36,7 @@ class EkigereApp : Application() {
         store.state.value.openWalk != null -> "End the walk first. Installing closes the app."
         voice.isRecording -> "Stop the voice note first. Installing closes the app."
         exportJob.state.value is ExportState.Running -> "Wait for the export to finish. Installing closes the app."
+        restoreJob.state.value is RestoreState.Running -> "Wait for the restore to finish. Installing closes the app."
         else -> null
     }
 
@@ -62,6 +66,8 @@ class EkigereApp : Application() {
         store.state.value.openWalk?.let { _liveTrack.value = store.track(it.id) }
         val startedAt = System.currentTimeMillis()
         thread(name = "media-repair") {
+            // First: half a restore must not be taken for photos that lost their record.
+            store.restorer.finishInterrupted()
             voice.repairAll()
             adoptLostPhotos(startedAt)
             updates.tidy()

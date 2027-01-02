@@ -4,16 +4,22 @@ import io.github.chamukalabs.ekigere.core.Event
 import io.github.chamukalabs.ekigere.core.LandState
 import io.github.chamukalabs.ekigere.core.Recorded
 import io.github.chamukalabs.ekigere.core.TrackPoint
+import io.github.chamukalabs.ekigere.core.Zone
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 sealed interface ExportResult {
     val message: String
 
     /** [folder] is the path under the shared storage root, for example Documents/Ekigere/2026-12-31_0830. */
-    data class Done(val folder: String, val files: Int, val mediaMissing: Int, override val message: String) : ExportResult
+    data class Done(val folder: String, val files: Int, val mediaMissing: Int, override val message: String, val mediaWithheld: Int = 0) : ExportResult
 
     data class Failed(override val message: String) : ExportResult
 }
@@ -39,13 +45,23 @@ class ExportData(
     val openMedia: (String) -> InputStream?,
     /** Names this device in an Ekifo batch, without saying what or whose it is. */
     val sourceKey: String,
+    /** False leaves the photos and voice notes out on purpose. The manifest says so and still names each one. */
+    val withMedia: Boolean = true,
 )
 
-private const val TEXT_FILES = 12
+private const val TEXT_FILES = 13
+/** Written last: an export without it was not finished, or not copied whole. */
+const val INDEX_FILE = "export.json"
+const val INDEX_FORMAT = "ekigere.export"
+const val INDEX_VERSION = 1
 /** The largest batch Ekifo takes. */
 private const val EKIFO_MAX_BYTES = 8 * 1024 * 1024
 private const val COPY_BUFFER_BYTES = 64 * 1024
 private const val MEDIA_DIR = "media"
+
+const val MEDIA_OK = "ok"
+const val MEDIA_MISSING = "missing"
+const val MEDIA_WITHHELD = "withheld"
 
 private class Digest(val size: Long, val sha256: String)
 
@@ -56,50 +72,54 @@ fun runExport(data: ExportData, sink: ExportSink, folder: String, onProgress: (d
     val total = TEXT_FILES + mediaNames.size
     var done = 0
     fun step() = onProgress(++done, total)
+    val written = mutableListOf<String>()
+    fun text(path: String, write: (Appendable) -> Unit) {
+        sink.writeText(path, write)
+        written += path
+        step()
+    }
     try {
-        sink.writeText("walks.gpx") { GpxWriter.write(it, data.state, data.track, "Ekigere ${data.appVersion}") }
-        step()
-        sink.writeText("land.geojson") { GeoJsonWriter.writeLand(it, data.state, data.track) }
-        step()
-        sink.writeText("area-versions.geojson") { GeoJsonWriter.writeVersions(it, data.state) }
-        step()
-        sink.writeText("land.kml") { KmlWriter.write(it, data.state, data.track) }
-        step()
-        sink.writeText("observations.csv") { CsvWriter.writeObservations(it, data.state) }
-        step()
-        sink.writeText("measurements.csv") { CsvWriter.writeMeasurements(it, data.state) }
-        step()
-        sink.writeText("photo-sets.csv") { CsvWriter.writePhotoSets(it, data.state) }
-        step()
+        text("walks.gpx") { GpxWriter.write(it, data.state, data.track, "Ekigere ${data.appVersion}") }
+        text("land.geojson") { GeoJsonWriter.writeLand(it, data.state, data.track) }
+        text("area-versions.geojson") { GeoJsonWriter.writeVersions(it, data.state) }
+        text("land.kml") { KmlWriter.write(it, data.state, data.track) }
+        text("observations.csv") { CsvWriter.writeObservations(it, data.state) }
+        text("measurements.csv") { CsvWriter.writeMeasurements(it, data.state) }
+        text("photo-sets.csv") { CsvWriter.writePhotoSets(it, data.state) }
         var trackPoints = 0
-        sink.writeText("track.csv") { trackPoints = CsvWriter.writeTrack(it, data.state, data.track) }
-        step()
-        sink.writeText("events.jsonl") { EventsWriter.write(it, data.events) }
-        step()
+        text("track.csv") { trackPoints = CsvWriter.writeTrack(it, data.state, data.track) }
+        text("events.jsonl") { EventsWriter.write(it, data.events) }
         val manifest = StringBuilder().apply { Csv.row(this, listOf("path", "size_bytes", "sha256", "status")) }
         val digests = mutableMapOf<String, String>()
+        var copied = 0
+        var withheld = 0
+        var missing = 0
         for (name in mediaNames) {
-            val digest = copyMedia(data, sink, name)
+            val digest = if (data.withMedia) copyMedia(data, sink, name) else data.openMedia(name)?.let(::hashOf)
             val path = "$MEDIA_DIR/$name"
-            if (digest == null) Csv.row(manifest, listOf(Csv.cell(path), "", "", "missing")) else {
+            if (digest == null) {
+                missing++
+                Csv.row(manifest, listOf(Csv.cell(path), "", "", MEDIA_MISSING))
+            } else {
                 digests[name] = digest.sha256
-                Csv.row(manifest, listOf(Csv.cell(path), digest.size.toString(), digest.sha256, "ok"))
+                val status = if (data.withMedia) MEDIA_OK.also { copied++ } else MEDIA_WITHHELD.also { withheld++ }
+                Csv.row(manifest, listOf(Csv.cell(path), digest.size.toString(), digest.sha256, status))
             }
             step()
         }
-        sink.writeText("$MEDIA_DIR/manifest.csv") { it.append(manifest) }
-        step()
+        text("$MEDIA_DIR/manifest.csv") { it.append(manifest) }
         // After the copy, so that the batch can name each file by what was actually written.
         val writer = EkifoWriter(data.state, data.events, data.sourceKey, data.nowMs, digests)
         val batch = StringBuilder().also { writer.write(it) }.toString()
         val tooBig = batch.toByteArray().size > EKIFO_MAX_BYTES
-        sink.writeText("ekifo.ndjson") { it.append(batch) }
-        step()
-        val facts = RunFacts(trackPoints, digests.size, mediaNames.size - digests.size)
-        sink.writeText("README.txt") { ReadmeWriter.write(it, data.state, data.events, facts, data.appVersion, data.nowMs) }
+        text("ekifo.ndjson") { it.append(batch) }
+        val facts = RunFacts(trackPoints, copied, missing, withheld)
+        text("README.txt") { ReadmeWriter.write(it, data.state, data.events, facts, data.appVersion, data.nowMs) }
+        val index = indexText(data, facts, written.associateWith { hashOf(sink.read(it)) })
+        sink.writeText(INDEX_FILE) { it.append(index) }
         step()
         sink.publish()
-        return ExportResult.Done(folder, total, facts.mediaMissing, doneMessage(folder, facts, tooBig))
+        return ExportResult.Done(folder, total, facts.mediaMissing, doneMessage(folder, facts, tooBig), facts.mediaWithheld)
     } catch (e: Throwable) {
         runCatching { sink.discard() }
         if (e is CancellationException) throw e
@@ -110,8 +130,36 @@ fun runExport(data: ExportData, sink: ExportSink, folder: String, onProgress: (d
 private fun doneMessage(folder: String, facts: RunFacts, tooBig: Boolean): String {
     val ekifo = if (tooBig) " ekifo.ndjson is over 8 MB, which Ekifo refuses. The other files are complete." else ""
     val missing = if (facts.mediaMissing > 0) " ${facts.mediaMissing} media files were missing on the phone." else ""
-    return "Saved to $folder.$missing$ekifo"
+    val withheld = if (facts.mediaWithheld > 0) " ${facts.mediaWithheld} photos and voice notes were left out, so this is not a full copy." else ""
+    return "Saved to $folder.$withheld$missing$ekifo"
 }
+
+/** What a complete export holds, so that a copy can be checked against it. Photos and voice notes are in media/manifest.csv. */
+private fun indexText(data: ExportData, facts: RunFacts, files: Map<String, Digest>): String = buildJsonObject {
+    put("format", INDEX_FORMAT)
+    put("version", INDEX_VERSION)
+    put("app_version", data.appVersion)
+    put("made_at_ms", data.nowMs)
+    put("zone", Zone.id.toString())
+    put("source_key", data.sourceKey)
+    putJsonObject("counts") {
+        put("events", data.events.size)
+        put("track_points", facts.trackPoints)
+        put("walks", data.state.walks.size)
+        put("media_ok", facts.mediaCopied)
+        put("media_missing", facts.mediaMissing)
+        put("media_withheld", facts.mediaWithheld)
+    }
+    putJsonArray("files") {
+        files.forEach { (path, digest) ->
+            addJsonObject {
+                put("path", path)
+                put("size", digest.size)
+                put("sha256", digest.sha256)
+            }
+        }
+    }
+}.toString() + "\n"
 
 private fun ExportSink.writeText(path: String, write: (Appendable) -> Unit) {
     create(path).bufferedWriter(Charsets.UTF_8).use { write(it) }

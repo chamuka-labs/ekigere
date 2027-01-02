@@ -37,26 +37,38 @@ fun Measurements(app: EkigereApp, measured: List<Measurement>, areaId: String? =
         PlainButton("Add a measurement", { adding = true }, Modifier.fillMaxWidth(), Icons.RULER)
         return
     }
-    NewMeasurement({ what, metres, method -> app.store.record(Event.Measured(Store.newId(), what, metres, method, areaId, photoSetId)) }) { adding = false }
+    val save = { what: String, metres: Double, method: MeasureMethod, give: Double?, by: String ->
+        app.settings.measuredBy = by
+        app.store.record(Event.Measured(Store.newId(), what, metres, method, areaId, photoSetId, give, by.ifEmpty { null }))
+        Unit
+    }
+    NewMeasurement(app.settings.measuredBy, save) { adding = false }
 }
 
 /** Stays open after a save: with a tape in hand there is usually another length to write down. */
 @Composable
-private fun NewMeasurement(onSave: (String, Double, MeasureMethod) -> Unit, onDone: () -> Unit) {
+private fun NewMeasurement(measuredBy: String, onSave: (String, Double, MeasureMethod, Double?, String) -> Unit, onDone: () -> Unit) {
     var what by remember { mutableStateOf("") }
     var length by remember { mutableStateOf("") }
     var method by remember { mutableStateOf(MeasureMethod.TAPE) }
+    var give by remember { mutableStateOf("") }
+    var by by remember { mutableStateOf(measuredBy) }
     val metres = metresIn(length)
+    val uncertainty = metresIn(give)
+    val giveWrong = give.isNotBlank() && uncertainty == null
     val wide = Modifier.fillMaxWidth()
     Field(what, { what = it }, "What, such as long wall")
     Field(length, { length = it }, "Metres", wrong = length.isNotBlank() && metres == null, keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal))
     Choices(MeasureMethod.entries, method, { it.label }) { method = it }
+    Field(give, { give = it }, "Give or take, in metres, if you know", wrong = giveWrong, keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+    Field(by, { by = it }, "Measured by")
     val save = {
-        onSave(what.trim(), metres!!, method)
+        onSave(what.trim(), metres!!, method, uncertainty, by.trim())
         what = ""
         length = ""
+        give = ""
     }
-    MainButton("Save measurement", save, wide, enabled = what.isNotBlank() && metres != null)
+    MainButton("Save measurement", save, wide, enabled = what.isNotBlank() && metres != null && !giveWrong)
     PlainButton("Done measuring", onDone, wide)
 }
 
@@ -65,7 +77,8 @@ private fun MeasuredRow(app: EkigereApp, m: Measurement) {
     var asking by remember(m.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = Space.S), verticalAlignment = Alignment.CenterVertically) {
         Text(m.what, Modifier.weight(1f), style = Type.BODY)
-        Text("%.2f m, %s".format(Locale.ROOT, m.metres, m.method.label.lowercase()), style = Type.STRONG)
+        val give = m.uncertaintyM?.let { " give or take %.2f".format(Locale.ROOT, it) }.orEmpty()
+        Text("%.2f m%s, %s".format(Locale.ROOT, m.metres, give, m.method.label.lowercase()), style = Type.STRONG)
         IconButton(Icons.CLOSE, "Remove ${m.what}", { asking = true })
     }
     if (asking) Confirm("Remove ${m.what}?", "Remove", { app.store.record(Event.MeasurementRemoved(m.id)) }, "Keep it") { asking = false }

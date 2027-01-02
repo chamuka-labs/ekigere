@@ -2,6 +2,7 @@ package io.github.chamukalabs.ekigere.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import io.github.chamukalabs.ekigere.core.Event
@@ -9,6 +10,8 @@ import io.github.chamukalabs.ekigere.core.LandState
 import io.github.chamukalabs.ekigere.core.Position
 import io.github.chamukalabs.ekigere.core.Recorded
 import io.github.chamukalabs.ekigere.core.TrackPoint
+import io.github.chamukalabs.ekigere.restore.RecordTable
+import io.github.chamukalabs.ekigere.restore.Restorer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
@@ -22,7 +25,7 @@ private const val DB_VERSION = 1
  * The only way in or out of storage. Rows are added and never changed: the database itself refuses UPDATE and DELETE.
  * Every write is on disk before the call returns.
  */
-class Store(context: Context) {
+class Store(context: Context) : RecordTable {
     private val helper = Helper(context)
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -31,6 +34,8 @@ class Store(context: Context) {
 
     private val _state = MutableStateFlow(LandState.of(events()))
     val state: StateFlow<LandState> = _state
+
+    val restorer = Restorer(this, mediaDir, File(context.filesDir, "restore"))
 
     fun mediaFile(name: String) = File(mediaDir, name)
 
@@ -82,6 +87,38 @@ class Store(context: Context) {
             }
         }
     }
+
+    override fun isEmpty(): Boolean = count(helper.readableDatabase, "event") == 0L && count(helper.readableDatabase, "track_point") == 0L
+
+    /** Only a restore uses this. Adding rows is still all it does. */
+    @Synchronized
+    override fun insertIntoEmpty(events: List<Recorded>, track: List<TrackPoint>) {
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            check(isEmpty()) { "This device already has records, so nothing was restored." }
+            for (r in events) {
+                val values = ContentValues().apply {
+                    put("seq", r.seq)
+                    put("at_ms", r.atMs)
+                    put("payload", json.encodeToString(Event.serializer(), r.event))
+                }
+                db.insertOrThrow("event", null, values)
+            }
+            track.forEach(::addTrackPoint)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Reads the state again, after a restore. */
+    @Synchronized
+    fun reload() {
+        _state.value = LandState.of(events())
+    }
+
+    private fun count(db: SQLiteDatabase, table: String): Long = DatabaseUtils.queryNumEntries(db, table)
 
     companion object {
         fun newId(): String = UUID.randomUUID().toString()

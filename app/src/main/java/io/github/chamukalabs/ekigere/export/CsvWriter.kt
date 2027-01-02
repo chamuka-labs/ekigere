@@ -54,12 +54,13 @@ object CsvWriter {
     }
 
     fun writeMeasurements(out: Appendable, state: LandState) {
-        Csv.row(out, listOf("id", "time_utc", "what", "metres", "method", "area", "photo_set_id"))
+        Csv.row(out, listOf("id", "time_utc", "what", "metres", "method", "area", "photo_set_id", "uncertainty_m", "observer"))
         for (m in state.measurements.values) {
             val area = state.areas[m.areaId ?: state.photoSets[m.photoSetId]?.areaId]
             val cells = listOf(
                 Csv.cell(m.id), Fmt.utc(m.atMs), Csv.userCell(m.what), Fmt.decimal(m.metres, METRE_PLACES), m.method.name.lowercase(),
                 Csv.userCell(area?.name.orEmpty()), Csv.cell(m.photoSetId.orEmpty()),
+                Fmt.decimalOrNull(m.uncertaintyM, METRE_PLACES).orEmpty(), Csv.userCell(m.observer.orEmpty()),
             )
             Csv.row(out, cells)
         }

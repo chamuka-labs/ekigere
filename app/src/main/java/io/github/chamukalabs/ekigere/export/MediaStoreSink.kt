@@ -65,7 +65,7 @@ class MediaStoreSink(private val resolver: ContentResolver, private val folder: 
 }
 
 /** Runs on the IO dispatcher. [onProgress] is called from that thread. */
-suspend fun exportAll(app: EkigereApp, onProgress: (done: Int, total: Int) -> Unit): ExportResult =
+suspend fun exportAll(app: EkigereApp, withMedia: Boolean, onProgress: (done: Int, total: Int) -> Unit): ExportResult =
     withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val events = app.store.events()
@@ -77,6 +77,7 @@ suspend fun exportAll(app: EkigereApp, onProgress: (done: Int, total: Int) -> Un
             track = app.store::track,
             openMedia = { name -> app.store.mediaFile(name).takeIf { it.isFile }?.inputStream() },
             sourceKey = app.settings.sourceKey,
+            withMedia = withMedia,
         )
         val folder = MediaStoreSink.freeFolder(app.contentResolver, Fmt.folderStamp(now))
         runExport(data, MediaStoreSink(app.contentResolver, folder), "Documents/Ekigere/$folder", onProgress)
