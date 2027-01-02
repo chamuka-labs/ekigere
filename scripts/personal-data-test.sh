@@ -53,6 +53,8 @@ commit_file note.wav "RIFF" blocked "a recording"
 commit_file land.geojson "{}" blocked "a map export"
 commit_file a.txt "/Users/""somebody/x" blocked "a home folder"
 commit_file a.txt "jo@""corp${dot}io" blocked "an email address"
+commit_file a.txt "call 07""81 934 265" blocked "a local phone number"
+commit_file a.txt "call 0700 000 000" allowed "a made-up phone number"
 commit_file a.txt "gh""p_$(printf 'a%.0s' $(seq 36))" blocked "an access token"
 
 # A JPEG whose Exif block points at a GPS place.
