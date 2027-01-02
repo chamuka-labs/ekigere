@@ -25,6 +25,8 @@ Test data is invented. Made-up places sit in the sea near latitude 0, longitude 
 | CI, workflows | actionlint and zizmor on the workflows, and the tests of the signing scripts |
 | CI, private list | each pull request against the maintainers' list, run from `main` so a pull request cannot change it |
 
+The private list check also reads the pull request's title, branch name and description, including hidden comments, so leave names and account logins out of all three. Editing the text does not run the check again; the next push does.
+
 The checks cannot recognise a name that is on no list. Read your own diff before you push.
 
 If something private was pushed, tell a maintainer at once through the Security tab. Do not open an issue that repeats it.
