@@ -3,9 +3,12 @@ package io.github.chamukalabs.ekigere.export
 import io.github.chamukalabs.ekigere.core.AreaStatus
 import io.github.chamukalabs.ekigere.core.Event
 import io.github.chamukalabs.ekigere.core.LandState
+import io.github.chamukalabs.ekigere.core.LandTag
 import io.github.chamukalabs.ekigere.core.MarkerType
 import io.github.chamukalabs.ekigere.core.MeasureMethod
 import io.github.chamukalabs.ekigere.core.ObservationKind
+import io.github.chamukalabs.ekigere.core.SuggestionSource
+import io.github.chamukalabs.ekigere.core.Verdict
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -58,6 +61,58 @@ class EkifoWriterTest {
         val links = all.filter { it.text("event_type") == "relation.added" }.map { it.getValue("payload").jsonObject.getValue("structure").jsonObject.text("predicate") }
         assertEquals(listOf("contains", "references"), links.sorted())
         assertTrue(all.any { it.text("record_key").startsWith("geo.outline/") })
+    }
+
+    private fun transcript(id: String) =
+        Event.Suggested(id, SuggestionSource.TRANSCRIPT, "the gate is broken", evidence = listOf("v"), model = "test-model")
+
+    private fun List<JsonObject>.record(key: String) = firstOrNull { it.text("record_key") == key }
+
+    private fun JsonObject.value() = getValue("payload").jsonObject.getValue("content").jsonObject.getValue("value")
+
+    @Test fun onlyWordsTheOwnerStoodBehindGoToEkifo() {
+        val voice = Event.Observed("v", null, ObservationKind.VOICE, pos(), file = "v.wav")
+        val waiting = lines(voice, transcript("t"))
+        assertEquals(null, waiting.record("note.transcript/v"))
+        assertEquals(null, lines(voice, transcript("t"), Event.Decided("t", Verdict.REJECTED)).record("note.transcript/v"))
+
+        val accepted = lines(voice, transcript("t"), Event.Decided("t", Verdict.ACCEPTED)).record("note.transcript/v")!!
+        assertEquals("the gate is broken", accepted.value().jsonObject.text("text"))
+        assertEquals("test-model", accepted.value().jsonObject.text("model"))
+
+        val corrected = lines(
+            voice, transcript("t"), Event.Decided("t", Verdict.ACCEPTED),
+            Event.Decided("t", Verdict.CORRECTED, correctedText = "the gate is fixed"),
+        ).record("note.transcript/v")!!
+        assertEquals("the gate is fixed", corrected.value().jsonObject.text("text"))
+        assertTrue(corrected.getValue("record_rev").jsonPrimitive.long > accepted.getValue("record_rev").jsonPrimitive.long)
+    }
+
+    @Test fun aCorrectedPhotoTagGoesAsCorrectedAndKeepsTheOwnersOwnTagsApart() {
+        val tag = Event.Suggested("g", SuggestionSource.PHOTO_TAG, "maybe thin grass", LandTag.THIN_GRASS, 0.8f, listOf("p"), "test-model")
+        val all = lines(
+            photo("p", pos()), Event.Annotated("p", "", setOf(LandTag.FENCE)), tag,
+            Event.Decided("g", Verdict.CORRECTED, correctedTag = LandTag.BARE_SOIL),
+        )
+        assertEquals("[\"bare_soil\"]", all.record("note.confirmed_tags/p")!!.value().toString())
+        assertEquals("[\"fence\"]", all.record("note.tags/p")!!.value().toString())
+    }
+
+    @Test fun aCopiedFileIsNamedByItsHash() {
+        val recorded = recorded(photo("p", pos()))
+        val text = render { EkifoWriter(LandState.of(recorded), recorded, "test", T0, mapOf("p.jpg" to "ab12")).write(it) }
+        assertTrue(text.contains("\"record_key\":\"artifact.sha256/p\""))
+        assertTrue(text.contains("\"value\":\"ab12\""))
+    }
+
+    /** Ekifo replaces a link only when the same key comes with a higher revision; otherwise a moved marker is in two areas. */
+    @Test fun aMovedMarkerKeepsItsLinkKeyUnderANewerRevision() {
+        val inA = lines(*base, outline("b", SQUARE_CCW.map { it.copy(lat = it.lat + 0.01) }))
+        val inB = lines(*base, outline("b", SQUARE_CCW.map { it.copy(lat = it.lat + 0.01) }), Event.AreaChosen("m", "b"))
+        val before = inA.record("link.contains/m")!!
+        val after = inB.record("link.contains/m")!!
+        assertTrue(before.text("content_hash") != after.text("content_hash"))
+        assertTrue(after.getValue("record_rev").jsonPrimitive.long > before.getValue("record_rev").jsonPrimitive.long)
     }
 
     @Test fun anUnchangedRecordIsTheSameAndAChangedOneHasANewRevision() {

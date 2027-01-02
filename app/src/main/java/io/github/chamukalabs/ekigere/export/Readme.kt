@@ -50,6 +50,7 @@ object ReadmeWriter {
             "observations.csv and track.csv: spreadsheets. Text starting with = + - or @ has a leading quote.",
             "measurements.csv: lengths measured on the ground. photo-sets.csv: 3D photo sets; observations.csv says which photo is in which.",
             "ekifo.ndjson: one batch for Ekifo. Import it with: ekifo ingest --source <its source_id> ekifo.ndjson",
+            "It carries voice note words and photo tags only where you accepted or corrected them.",
             "An item's area is worked out from its position and direction unless the owner chose it. area_reason says which.",
             "events.jsonl: every stored event, the full record.",
             "media/: original photos and audio, byte for byte. manifest.csv lists size and SHA-256 of each.",

@@ -71,29 +71,31 @@ fun runExport(data: ExportData, sink: ExportSink, folder: String, onProgress: (d
         step()
         sink.writeText("photo-sets.csv") { CsvWriter.writePhotoSets(it, data.state) }
         step()
-        val batch = StringBuilder().also { EkifoWriter(data.state, data.events, data.sourceKey, data.nowMs).write(it) }.toString()
-        val tooBig = batch.toByteArray().size > EKIFO_MAX_BYTES
-        sink.writeText("ekifo.ndjson") { it.append(batch) }
-        step()
         var trackPoints = 0
         sink.writeText("track.csv") { trackPoints = CsvWriter.writeTrack(it, data.state, data.track) }
         step()
         sink.writeText("events.jsonl") { EventsWriter.write(it, data.events) }
         step()
         val manifest = StringBuilder().apply { Csv.row(this, listOf("path", "size_bytes", "sha256", "status")) }
-        var copied = 0
+        val digests = mutableMapOf<String, String>()
         for (name in mediaNames) {
             val digest = copyMedia(data, sink, name)
             val path = "$MEDIA_DIR/$name"
             if (digest == null) Csv.row(manifest, listOf(Csv.cell(path), "", "", "missing")) else {
-                copied++
+                digests[name] = digest.sha256
                 Csv.row(manifest, listOf(Csv.cell(path), digest.size.toString(), digest.sha256, "ok"))
             }
             step()
         }
         sink.writeText("$MEDIA_DIR/manifest.csv") { it.append(manifest) }
         step()
-        val facts = RunFacts(trackPoints, copied, mediaNames.size - copied)
+        // After the copy, so that the batch can name each file by what was actually written.
+        val writer = EkifoWriter(data.state, data.events, data.sourceKey, data.nowMs, digests)
+        val batch = StringBuilder().also { writer.write(it) }.toString()
+        val tooBig = batch.toByteArray().size > EKIFO_MAX_BYTES
+        sink.writeText("ekifo.ndjson") { it.append(batch) }
+        step()
+        val facts = RunFacts(trackPoints, digests.size, mediaNames.size - digests.size)
         sink.writeText("README.txt") { ReadmeWriter.write(it, data.state, data.events, facts, data.appVersion, data.nowMs) }
         step()
         sink.publish()

@@ -11,6 +11,9 @@ import io.github.chamukalabs.ekigere.core.OutlineMethod
 import io.github.chamukalabs.ekigere.core.PhotoSet
 import io.github.chamukalabs.ekigere.core.Position
 import io.github.chamukalabs.ekigere.core.Recorded
+import io.github.chamukalabs.ekigere.core.Suggestion
+import io.github.chamukalabs.ekigere.core.SuggestionSource
+import io.github.chamukalabs.ekigere.core.Verdict
 import io.github.chamukalabs.ekigere.core.areaOf
 import java.util.UUID
 
@@ -35,6 +38,7 @@ private const val VARIANT_MASK = 0x3FFFFFFFFFFFFFFFL
 /**
  * One batch of `ekifo.ingest.v0` records for Ekifo (github.com/chamuka-labs/ekifo): areas and markers are places,
  * photos and voice notes are records that refer to them. It lists everything, so Ekifo retracts what was removed here.
+ * Of what a model suggested, only what the owner accepted or corrected goes in.
  * Ekifo has no agreed form for shapes yet: outlines go in as `geo.outline`, a GeoJSON polygon.
  */
 internal class EkifoWriter(
@@ -43,6 +47,8 @@ internal class EkifoWriter(
     /** Stays the same for one device, and differs between devices. */
     sourceKey: String,
     exportedMs: Long,
+    /** SHA-256 of each media file that was copied, by file name. */
+    private val digests: Map<String, String> = emptyMap(),
 ) {
     private val source = "src:ekigere-$sourceKey"
     private val batch = mapOf("batch_id" to "export-$exportedMs-${events.lastOrNull()?.seq ?: 0}", "completeness" to "complete")
@@ -52,14 +58,19 @@ internal class EkifoWriter(
     /** When each part of a record last changed. A later note must not move the time of the GPS reading. */
     private val changes = mutableMapOf<Pair<String, Part>, Change>()
 
+    /** Observation id to the transcript and photo tags the owner stood behind. */
+    private val heard = mutableMapOf<String, Suggestion>()
+    private val confirmedTags = mutableMapOf<String, MutableSet<String>>()
+
     /** Links move when any outline or choice does, so they carry the newest of those. */
     private var linksSeq = 0L
 
     init {
         events.forEach(::note)
+        state.suggestions.values.sortedBy { it.id }.forEach(::confirm)
     }
 
-    private enum class Part { MADE, WORDS }
+    private enum class Part { MADE, WORDS, HEARD, TAGGED }
 
     private class Change(val rev: Long, val atMs: Long)
 
@@ -92,9 +103,33 @@ internal class EkifoWriter(
             is Event.AreaDescribed -> changed(e.areaId, Part.WORDS, recorded)
             is Event.Measured -> changed(e.id, Part.MADE, recorded)
             is Event.PhotoSetStarted -> changed(e.id, Part.MADE, recorded)
+            is Event.Decided -> decided(e, recorded)
             else -> Unit
         }
         if (recorded.event is Event.AreaOutlined || recorded.event is Event.AreaRemoved || recorded.event is Event.AreaChosen) linksSeq = revision(recorded)
+    }
+
+    /** Any verdict counts as a change, so that taking an acceptance back is newer than giving it. */
+    private fun decided(e: Event.Decided, recorded: Recorded) {
+        val suggestion = state.suggestions[e.suggestionId] ?: return
+        val part = when (suggestion.source) {
+            SuggestionSource.TRANSCRIPT -> Part.HEARD
+            SuggestionSource.PHOTO_TAG -> Part.TAGGED
+            SuggestionSource.FLAG -> return
+        }
+        suggestion.evidence.forEach { changes[it to part] = Change(revision(recorded), recorded.atMs) }
+    }
+
+    private fun confirm(s: Suggestion) {
+        val decision = s.decision?.takeIf { it.verdict != Verdict.REJECTED } ?: return
+        when (s.source) {
+            SuggestionSource.TRANSCRIPT -> s.evidence.forEach { heard[it] = s }
+            SuggestionSource.PHOTO_TAG -> {
+                val tag = (decision.correctedTag ?: s.tag ?: return).name.lowercase()
+                s.evidence.forEach { confirmedTags.getOrPut(it) { mutableSetOf() }.add(tag) }
+            }
+            SuggestionSource.FLAG -> Unit
+        }
     }
 
     private fun changed(id: String, part: Part, recorded: Recorded) {
@@ -143,14 +178,33 @@ internal class EkifoWriter(
             val value = mapOf("degrees" to Plain(Fmt.decimal(heading.toDouble(), 1)), "quality" to (o.headingQuality?.name?.lowercase() ?: "unknown"))
             fact(o.id, o.id, "geo.heading", value, Fact("deg", "observed"))
         }
-        o.file?.let { fact(o.id, o.id, "artifact.path", "media/$it", Fact(null, "reported")) }
+        o.file?.let { file ->
+            fact(o.id, o.id, "artifact.path", "media/$file", Fact(null, "reported"))
+            // Lets Ekifo tell whether the file it is later shown is the one that was exported.
+            digests[file]?.let { fact(o.id, o.id, "artifact.sha256", it, Fact(null, "observed")) }
+        }
         o.marker?.let { fact(o.id, o.id, "place.marker", it.name.lowercase(), Fact(null, "reported")) }
         o.name?.let { fact(o.id, o.id, "place.name", it, Fact(null, "reported")) }
         if (o.note.isNotBlank()) fact(o.id, o.id, "note.text", o.note, Fact(null, "reported", part = Part.WORDS))
         if (o.tags.isNotEmpty()) fact(o.id, o.id, "note.tags", o.tags.map { it.name.lowercase() }.sorted(), Fact(null, "reported", part = Part.WORDS))
+        confirmed(o)
         o.photoSetId?.takeIf { it in state.photoSets }?.let { relation(o.id, o.id, "part_of", it) }
         val areaId = state.areaOf(o)?.area?.id ?: return
         if (o.kind == ObservationKind.MARKER) relation(o.id, areaId, "contains", o.id) else relation(o.id, o.id, "references", areaId)
+    }
+
+    /** The words are a model's reading that the owner checked, so they say which model and whether they were changed. */
+    private fun confirmed(o: Observation) {
+        heard[o.id]?.let { s ->
+            val decision = s.decision!!
+            val value = mapOf(
+                "text" to (decision.correctedText ?: s.text),
+                "model" to s.model,
+                "verdict" to decision.verdict.name.lowercase(),
+            )
+            fact(o.id, o.id, "note.transcript", value, Fact(null, "reported", part = Part.HEARD))
+        }
+        confirmedTags[o.id]?.let { fact(o.id, o.id, "note.confirmed_tags", it.sorted(), Fact(null, "reported", part = Part.TAGGED)) }
     }
 
     private fun positionValue(p: Position) = buildMap {
