@@ -105,6 +105,16 @@ class EkifoWriterTest {
         assertTrue(text.contains("\"value\":\"ab12\""))
     }
 
+    /** Ekifo replaces a link only when the same key comes with a higher revision; otherwise a moved marker is in two areas. */
+    @Test fun aMovedMarkerKeepsItsLinkKeyUnderANewerRevision() {
+        val inA = lines(*base, outline("b", SQUARE_CCW.map { it.copy(lat = it.lat + 0.01) }))
+        val inB = lines(*base, outline("b", SQUARE_CCW.map { it.copy(lat = it.lat + 0.01) }), Event.AreaChosen("m", "b"))
+        val before = inA.record("link.contains/m")!!
+        val after = inB.record("link.contains/m")!!
+        assertTrue(before.text("content_hash") != after.text("content_hash"))
+        assertTrue(after.getValue("record_rev").jsonPrimitive.long > before.getValue("record_rev").jsonPrimitive.long)
+    }
+
     @Test fun anUnchangedRecordIsTheSameAndAChangedOneHasANewRevision() {
         fun byKey(all: List<JsonObject>) = all.associate { it.text("record_key") to (it.getValue("record_rev").jsonPrimitive.long to it.text("content_hash")) }
         val before = byKey(lines(*base))
