@@ -73,6 +73,7 @@ class ExporterTest {
         assertTrue(readme.contains("Suggestions rejected: 1"))
         assertTrue(readme.contains("Items removed by the user: 1"))
         assertTrue(readme.contains("reconnaissance only"))
+        assertTrue(readme.contains("--allow-smaller"))
         assertTrue(readme.contains("Ekigere 9.9"))
         assertFalse(readme.contains("\u2014"))
         assertTrue(sink.text("events.jsonl").lines().count { it.isNotEmpty() } == fullEvents.size)
